@@ -56,6 +56,16 @@ OUTBOX_BACKLOG = Gauge(
     "Number of unpublished PENDING events in the transactional outbox",
 )
 
+OUTBOX_FAILED_EVENTS = Gauge(
+    "voiceguard_outbox_failed_events",
+    "Number of FAILED events in the transactional outbox",
+)
+
+CALLS_STALE_PENDING = Gauge(
+    "voiceguard_calls_stale_pending",
+    "Number of calls stuck in PENDING beyond stale_call_threshold_seconds",
+)
+
 QUEUE_BACKLOG = Gauge(
     "voiceguard_queue_backlog",
     "Approximate number of entries in the Redis calls stream",

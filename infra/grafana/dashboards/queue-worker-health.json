@@ -11,6 +11,8 @@
       "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
       "targets": [
         { "expr": "voiceguard_outbox_backlog", "legendFormat": "outbox_pending" },
+        { "expr": "voiceguard_outbox_failed_events", "legendFormat": "outbox_failed" },
+        { "expr": "voiceguard_calls_stale_pending", "legendFormat": "calls_stale_pending" },
         { "expr": "voiceguard_queue_backlog", "legendFormat": "redis_stream_len" },
         { "expr": "voiceguard_pending_messages", "legendFormat": "redis_pel_pending" }
       ]

@@ -1,13 +1,14 @@
 import asyncio
 from datetime import timedelta
 import logging
+import uuid
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
-from app.core.metrics import OUTBOX_BACKLOG
-from app.db.models import OutboxEvent, OutboxStatus, utc_now
+from app.core.metrics import CALLS_STALE_PENDING, OUTBOX_BACKLOG, OUTBOX_FAILED_EVENTS
+from app.db.models import Call, OutboxEvent, OutboxStatus, ProcessingStatus, utc_now
 from app.services.outbox import OutboxPublisher
 
 logger = logging.getLogger(__name__)
@@ -26,18 +27,99 @@ class OutboxDispatcher:
         self.publisher = publisher
         self.settings = settings
 
+    async def refresh_health_gauges(self) -> None:
+        """Update Prometheus gauges for outbox backlog, failed outbox events, and stale pending calls."""
+        now = utc_now()
+        stale_cutoff = now - timedelta(seconds=self.settings.stale_call_threshold_seconds)
+        async with self.session_factory() as session:
+            backlog_count = (
+                await session.execute(
+                    select(func.count())
+                    .select_from(OutboxEvent)
+                    .where(OutboxEvent.status == OutboxStatus.PENDING.value)
+                )
+            ).scalar_one()
+            failed_count = (
+                await session.execute(
+                    select(func.count())
+                    .select_from(OutboxEvent)
+                    .where(OutboxEvent.status == OutboxStatus.FAILED.value)
+                )
+            ).scalar_one()
+            stale_count = (
+                await session.execute(
+                    select(func.count())
+                    .select_from(Call)
+                    .where(
+                        Call.processing_status == ProcessingStatus.PENDING.value,
+                        Call.created_at <= stale_cutoff,
+                    )
+                )
+            ).scalar_one()
+        OUTBOX_BACKLOG.set(backlog_count)
+        OUTBOX_FAILED_EVENTS.set(failed_count)
+        CALLS_STALE_PENDING.set(stale_count)
+
+    async def requeue_stale_calls(self) -> int:
+        """Requeue PENDING calls older than stale_call_threshold_seconds that lack a PENDING outbox event."""
+        now = utc_now()
+        stale_cutoff = now - timedelta(seconds=self.settings.stale_call_threshold_seconds)
+        pending_outbox_exists = exists(
+            select(OutboxEvent.id).where(
+                OutboxEvent.aggregate_type == "CALL",
+                OutboxEvent.aggregate_id == Call.id,
+                OutboxEvent.status == OutboxStatus.PENDING.value,
+            )
+        )
+        async with self.session_factory() as session:
+            stale_calls = (
+                await session.execute(
+                    select(Call)
+                    .where(
+                        Call.processing_status == ProcessingStatus.PENDING.value,
+                        Call.created_at <= stale_cutoff,
+                        ~pending_outbox_exists,
+                    )
+                    .order_by(Call.created_at.asc())
+                    .limit(self.settings.outbox_batch_size)
+                )
+            ).scalars().all()
+
+            requeued = 0
+            for call in stale_calls:
+                session.add(
+                    OutboxEvent(
+                        aggregate_type="CALL",
+                        aggregate_id=call.id,
+                        event_type="CALL_INGESTED",
+                        dedupe_key=f"call:{call.id}:requeue:{uuid.uuid4().hex[:8]}",
+                        payload_json={
+                            "call_id": str(call.id),
+                            "external_call_id": call.external_call_id,
+                            "requeued": True,
+                        },
+                        status=OutboxStatus.PENDING.value,
+                    )
+                )
+                requeued += 1
+
+            if requeued > 0:
+                await session.commit()
+                logger.warning(
+                    "outbox_stale_calls_requeued",
+                    extra={"extra_fields": {"requeued_count": requeued}},
+                )
+            return requeued
+
     async def dispatch_once(self) -> int:
-        """Claim and publish up to `outbox_batch_size` ready events. Returns published count."""
+        """Sweep stale calls, refresh gauges, and publish up to `outbox_batch_size` ready events."""
+        await self.requeue_stale_calls()
+        await self.refresh_health_gauges()
+
         now = utc_now()
         lease_until = now + timedelta(seconds=self.settings.outbox_lease_seconds)
 
         async with self.session_factory() as session:
-            backlog_stmt = select(func.count()).select_from(OutboxEvent).where(
-                OutboxEvent.status == OutboxStatus.PENDING.value
-            )
-            backlog_count = (await session.execute(backlog_stmt)).scalar_one()
-            OUTBOX_BACKLOG.set(backlog_count)
-
             candidate_stmt = (
                 select(OutboxEvent)
                 .where(

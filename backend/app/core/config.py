@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     outbox_max_publish_attempts: int = Field(default=10, ge=1)
     outbox_backoff_base_seconds: float = Field(default=1.0, gt=0.0)
     outbox_backoff_max_seconds: float = Field(default=60.0, gt=0.0)
+    stale_call_threshold_seconds: int = Field(default=600, ge=1)
 
     # Worker Consumer
     worker_batch_size: int = Field(default=20, ge=1, le=200)
