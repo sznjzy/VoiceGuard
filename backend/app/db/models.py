@@ -194,6 +194,10 @@ class CallEvaluation(Base):
             "NOT (evaluation_coverage != 'FULL' AND safety_outcome = 'SAFE')",
             name="incomplete_coverage_not_safe",
         ),
+        CheckConstraint(
+            "semantic_status IN ('COMPLETED', 'FAILED', 'SKIPPED')",
+            name="eval_semantic_status_valid",
+        ),
         Index("ix_call_evaluations_call_created", "call_id", "created_at"),
         Index("ix_call_evaluations_outcome_created", "safety_outcome", "created_at"),
     )
@@ -209,6 +213,11 @@ class CallEvaluation(Base):
     evaluated_policies_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     skipped_policies_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    semantic_status: Mapped[str] = mapped_column(String(32), nullable=False, default="SKIPPED")
+    semantic_provider: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    semantic_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    semantic_evaluator_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    semantic_failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     findings: Mapped[list["SafetyFinding"]] = relationship(

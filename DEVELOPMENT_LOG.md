@@ -32,3 +32,11 @@
 - Implemented `EvaluationService` (`backend/app/services/evaluation_service.py`) enforcing cross-call, offset-bounds, exact-slice evidence verification, and idempotent persistence.
 - Added 15 new invariant, adversarial, and labelled synthetic dataset tests (`backend/tests/test_policy_engine.py`, `backend/tests/test_policy_adversarial_and_dataset.py`).
 - Ran full `pytest -v` in `backend/`: **45 passed in 7.67s**.
+
+## 2026-12-03 — Phase 4: Contextual AI Evaluation
+- Added `httpx==0.28.1` to runtime dependencies (ADR-006) and contextual config settings.
+- Added semantic evaluation tracking columns (`semantic_status`, `semantic_provider`, `semantic_model`, `semantic_evaluator_version`, `semantic_failure_reason`) via Alembic migration `0004_contextual_evaluation_columns`.
+- Implemented `backend/app/contextual/` with `ContextualProvider` protocol, prompt-injection-hardened `prompt_builder.py`, offline `HeuristicMockContextualProvider`, optional `ExternalLLMContextualProvider`, and `ContextualEvaluationRunner` (timeout, bounded retries, strict evidence validation).
+- Integrated Stage 2 contextual evaluation into `EvaluationService` (`backend/app/services/evaluation_service.py`) preserving Stage 1 findings on failure and enforcing `PARTIAL` / `REVIEW_REQUIRED` / `FLAGGED` invariants.
+- Documented methodology, safety boundaries, and synthetic dataset results in `CONTEXTUAL_EVALUATION.md`.
+- Ran full `pytest -v` in `backend/`: **53 passed in 8.99s**.

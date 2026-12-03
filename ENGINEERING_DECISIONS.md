@@ -36,3 +36,9 @@
 - **Context:** Phase 2 requires exposing outbox backlog, queue backlog, pending messages, processing successes/failures/retries, DLQ counts, and processing duration.
 - **Decision:** Add pinned `prometheus-client==0.21.1` to `backend/requirements.txt` and expose `/metrics` in FastAPI.
 - **Trade-offs:** Standard, lightweight Prometheus exposition format with zero external runtime sidecars required; strictly enforces low-cardinality labels (no `call_id` labels).
+
+## ADR-006: `httpx` for Optional OpenAI-Compatible Contextual Provider
+- **Status:** Accepted (Phase 4)
+- **Context:** Phase 4 requires an optional external LLM provider behind a provider-independent abstraction.
+- **Decision:** Promote `httpx==0.28.1` (already used in dev/test) to `backend/requirements.txt` and call OpenAI-compatible `/chat/completions` JSON mode directly rather than adding heavy vendor SDKs (`openai`, `langchain`).
+- **Trade-offs:** Minimal dependency footprint, full control over timeouts/retries/error handling, and compatibility with any OpenAI-compatible endpoint.

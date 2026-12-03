@@ -48,6 +48,17 @@ class Settings(BaseSettings):
     max_payload_bytes: int = Field(default=1_048_576, ge=1024)  # 1 MiB
     max_transcript_segments: int = Field(default=2000, ge=1)
 
+    # Contextual AI Evaluation
+    contextual_enabled: bool = Field(default=True)
+    contextual_mandatory: bool = Field(default=True)
+    contextual_provider: str = Field(default="mock")  # mock | openai_compatible
+    contextual_timeout_seconds: float = Field(default=5.0, gt=0.0)
+    contextual_max_retries: int = Field(default=2, ge=0, le=5)
+    contextual_backoff_base_seconds: float = Field(default=0.2, gt=0.0)
+    llm_api_key: str | None = Field(default=None)
+    llm_base_url: str = Field(default="https://api.openai.com/v1")
+    llm_model: str = Field(default="gpt-4o-mini")
+
 
 @lru_cache
 def get_settings() -> Settings:
