@@ -38,7 +38,12 @@ async def test_worker_crash_before_and_during_processing_recovered_by_xautoclaim
     db_session, session_factory
 ):
     redis_sim = InMemoryRedisStreams()
-    settings = Settings(worker_claim_min_idle_ms=100, worker_block_ms=50)
+    settings = Settings(
+        worker_claim_min_idle_ms=100,
+        worker_block_ms=50,
+        contextual_timeout_seconds=0.01,
+        contextual_max_retries=0,
+    )
     call_id = await _ingest_and_dispatch(
         db_session, session_factory, redis_sim, settings, "ext-crash-during"
     )
@@ -92,7 +97,12 @@ async def test_worker_crash_after_db_commit_before_ack_is_idempotent(
     db_session, session_factory
 ):
     redis_sim = InMemoryRedisStreams()
-    settings = Settings(worker_claim_min_idle_ms=100, worker_block_ms=50)
+    settings = Settings(
+        worker_claim_min_idle_ms=100,
+        worker_block_ms=50,
+        contextual_timeout_seconds=0.01,
+        contextual_max_retries=0,
+    )
     call_id = await _ingest_and_dispatch(
         db_session, session_factory, redis_sim, settings, "ext-crash-before-ack"
     )
@@ -251,6 +261,8 @@ async def test_retry_exhaustion_marks_failed_and_sends_to_dlq(db_session, sessio
         worker_max_processing_attempts=2,
         worker_claim_min_idle_ms=100,
         worker_block_ms=50,
+        contextual_timeout_seconds=0.01,
+        contextual_max_retries=0,
     )
     call_id = await _ingest_and_dispatch(
         db_session, session_factory, redis_sim, settings, "ext-retry-exhaust"
@@ -291,7 +303,12 @@ async def test_db_outage_leaves_message_unacked_until_db_recovers(
     db_session, session_factory
 ):
     redis_sim = InMemoryRedisStreams()
-    settings = Settings(worker_claim_min_idle_ms=100, worker_block_ms=50)
+    settings = Settings(
+        worker_claim_min_idle_ms=100,
+        worker_block_ms=50,
+        contextual_timeout_seconds=0.01,
+        contextual_max_retries=0,
+    )
     call_id = await _ingest_and_dispatch(
         db_session, session_factory, redis_sim, settings, "ext-db-outage"
     )
@@ -372,3 +389,65 @@ async def test_metrics_endpoint_exposes_low_cardinality_prometheus_metrics(clien
     assert "voiceguard_dlq_total" in text
     assert "voiceguard_processing_duration_seconds" in text
     assert "call_id=" not in text
+
+
+def test_settings_rejects_claim_idle_below_twice_worst_case_contextual_time():
+    import pytest
+    from pydantic import ValidationError
+
+    # Default worst-case: 5*(2+1) + (0.2 + 0.4) = 15.6s -> 2x = 31.2s (31200ms)
+    with pytest.raises(ValidationError):
+        Settings(worker_claim_min_idle_ms=15000)
+
+    # Default Settings() must satisfy the invariant (>= 31200ms; default raised to 60000ms)
+    default_cfg = Settings()
+    assert default_cfg.worker_claim_min_idle_ms >= 60000
+
+
+async def test_slow_handler_longer_than_old_15s_is_not_reclaimed(
+    db_session, session_factory
+):
+    redis_sim = InMemoryRedisStreams()
+    settings = Settings(worker_block_ms=50)
+    call_id = await _ingest_and_dispatch(
+        db_session, session_factory, redis_sim, settings, "ext-slow-20s"
+    )
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+    invocations = 0
+
+    async def slow_handler(_cid, _sf):
+        nonlocal invocations
+        invocations += 1
+        started.set()
+        await release.wait()
+
+    w1 = CallStreamWorker(
+        redis_client=redis_sim,  # type: ignore[arg-type]
+        session_factory=session_factory,
+        settings=settings,
+        consumer_name="worker-slow-1",
+        call_handler=slow_handler,
+    )
+    w2 = CallStreamWorker(
+        redis_client=redis_sim,  # type: ignore[arg-type]
+        session_factory=session_factory,
+        settings=settings,
+        consumer_name="worker-slow-2",
+        call_handler=slow_handler,
+    )
+
+    t1 = asyncio.create_task(w1.run_once())
+    await started.wait()
+
+    # Simulate 20 seconds elapsed (longer than old 15s, shorter than new 60s)
+    redis_sim.advance_time_ms(20_000)
+    reclaimed_count = await w2.run_once()
+    assert reclaimed_count == 0
+    assert invocations == 1
+
+    release.set()
+    await t1
+    assert invocations == 1
+    assert (await redis_sim.xpending(settings.redis_stream_name, settings.redis_consumer_group))["pending"] == 0

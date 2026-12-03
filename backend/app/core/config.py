@@ -1,5 +1,5 @@
 from functools import lru_cache
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     worker_batch_size: int = Field(default=20, ge=1, le=200)
     worker_max_concurrency: int = Field(default=8, ge=1, le=128)
     worker_block_ms: int = Field(default=1000, ge=50)
-    worker_claim_min_idle_ms: int = Field(default=15000, ge=100)
+    worker_claim_min_idle_ms: int = Field(default=60000, ge=100)
     worker_max_processing_attempts: int = Field(default=5, ge=1)
     worker_shutdown_timeout_seconds: float = Field(default=15.0, gt=0.0)
 
@@ -61,6 +61,24 @@ class Settings(BaseSettings):
     llm_api_key: str | None = Field(default=None)
     llm_base_url: str = Field(default="https://api.openai.com/v1")
     llm_model: str = Field(default="gpt-4o-mini")
+
+    @model_validator(mode="after")
+    def validate_claim_idle_vs_contextual_budget(self) -> "Settings":
+        backoff_sum = sum(
+            self.contextual_backoff_base_seconds * (2**i)
+            for i in range(self.contextual_max_retries)
+        )
+        worst_case_seconds = (
+            self.contextual_timeout_seconds * (self.contextual_max_retries + 1)
+            + backoff_sum
+        )
+        min_required_seconds = 2.0 * worst_case_seconds
+        if (self.worker_claim_min_idle_ms / 1000.0) < min_required_seconds:
+            raise ValueError(
+                f"worker_claim_min_idle_ms ({self.worker_claim_min_idle_ms}ms) must be at least "
+                f"2x worst-case contextual evaluation time ({min_required_seconds:.2f}s)"
+            )
+        return self
 
 
 @lru_cache

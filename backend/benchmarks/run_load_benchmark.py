@@ -103,7 +103,7 @@ async def run_benchmark() -> dict:
             worker_batch_size=25,
             worker_max_concurrency=8,
             worker_block_ms=50,
-            worker_claim_min_idle_ms=100,
+            worker_claim_min_idle_ms=60000,
             contextual_enabled=True,
             contextual_provider="mock",
         )
