@@ -28,7 +28,7 @@ VoiceGuard solves this with a **two-stage evaluation pipeline** backed by **tran
 flowchart LR
     V["Voice Agent Platforms"] -->|POST /api/v1/calls| API["FastAPI API"]
     API -->|ACID TX: Call + Segments + Outbox| PG[("PostgreSQL")]
-    API -->|XADD Bounded Stream| RS["Redis Streams"]
+    API -.->|Best-effort XADD after commit| RS["Redis Streams"]
     OD["OutboxDispatcher"] -->|Poll PENDING + Lease| PG
     OD -->|XADD Retry| RS
     RS -->|XREADGROUP / XAUTOCLAIM| WK["Evaluation Worker"]
@@ -51,7 +51,8 @@ flowchart LR
 
 ## 5. Setup & One-Command Execution
 
-### Option A: Docker Compose (Full Stack)
+### Option A: Docker Compose (Full Stack — Not Verified on Windows Dev Host)
+*(Note: Docker is not installed on the development Windows host, so container startup has not been executed locally.)*
 ```bash
 cp .env.example .env
 docker compose up --build -d

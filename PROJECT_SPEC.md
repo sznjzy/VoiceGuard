@@ -12,10 +12,10 @@
 ## 2. Core Functional Requirements
 
 ### FR-1: Call & Transcript Ingestion
-- Accept call records via `POST /api/v1/calls` (single) and `POST /api/v1/calls/batch` (bounded batch, max 100 calls/request).
-- Required fields: `external_call_id`, `agent_id`, `direction` (`INBOUND`/`OUTBOUND`), `started_at`, `ended_at`, `turns[]` (`turn_index`, `speaker` [`AGENT`|`USER`|`SYSTEM`], `text`, `timestamp_ms`, optional `confidence`).
-- Enforce **idempotency** on `(agent_id, external_call_id)` or explicit `Idempotency-Key` header: duplicate submissions return the existing `call_id` and `evaluation_id` without re-triggering side effects.
-- Enforce **backpressure**: when queue depth exceeds configured `MAX_STREAM_LEN`, reject new writes with HTTP `429 Too Many Requests` / `503 Service Unavailable` and `Retry-After` header.
+- Accept call records via `POST /api/v1/calls` (single-call ingestion; batch endpoint not implemented in current scope).
+- Required fields: `external_call_id`, `agent_id`, `source_id`, `consent_metadata`, `segments[]` (`sequence_number`, `speaker` [`AGENT`|`USER`|`SYSTEM`], `timestamp_ms`, `text`), plus optional `started_at`, `ended_at`.
+- Enforce **idempotency** on `(agent_id, external_call_id)` and `Idempotency-Key` header: duplicate submissions with the same canonical payload return `200 OK` (`deduplicated: true`) with the existing `call_id`; reusing a key with a different payload returns `409 Conflict`.
+- Enforce **backpressure**: when Redis stream depth reaches `REDIS_MAX_STREAM_LEN`, reject new writes with HTTP `503 Service Unavailable` (`QUEUE_SATURATED`).
 
 ### FR-2: Reliable Asynchronous Processing
 - Persist the call and transcript turns in PostgreSQL inside a single transaction before acknowledging ingestion (`202 Accepted`), or enqueue via Redis Streams with transactional outbox/status tracking so no accepted call is silently lost.
@@ -33,27 +33,25 @@ Evaluations run in two explicit stages:
    - Executed behind a strict timeout and circuit breaker.
 
 ### FR-4: Explicit Evaluation Outcomes (No Silent Failures)
-Every evaluation record tracks an explicit status:
-- `PENDING`: Ingested, awaiting worker pickup.
-- `PROCESSING`: Claimed by a worker.
-- `COMPLETED`: All configured evaluators (Stage 1 + Stage 2) ran to completion.
-- `INCOMPLETE`: Stage 1 completed, but Stage 2 (or a specific policy evaluator) timed out, errored, or was skipped due to circuit breaker. `incomplete_reasons[]` MUST be recorded.
-- `FAILED`: Processing failed unrecoverably (e.g., corrupt state, exceeded max retries, moved to DLQ). `failure_reason` MUST be recorded.
+`CallEvaluation` separates processing, coverage, and safety outcomes:
+- `processing_status`: `COMPLETED` | `FAILED` (while `Call.processing_status` tracks `PENDING`, `PROCESSING`, `COMPLETED`, `INCOMPLETE`, `FAILED`).
+- `evaluation_coverage`: `FULL` | `PARTIAL` | `NONE`.
+- `safety_outcome`: `SAFE` | `FLAGGED` | `REVIEW_REQUIRED` | `FAILED`.
+- `semantic_status`: `COMPLETED` | `FAILED` | `SKIPPED` (with `semantic_failure_reason` recorded on failure).
 
 ### FR-5: Traceable Evidence Preservation
-Every `Finding` MUST include:
-- `policy_id` and `rule_code`
+Every `SafetyFinding` MUST include:
+- `policy_id` and `policy_version`
 - `severity` (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`)
-- `evaluator_type` (`DETERMINISTIC` | `CONTEXTUAL`)
-- `confidence` (`1.0` for deterministic rules; `0.0–1.0` for contextual)
-- `summary` and `rationale`
-- At least one `EvidenceSpan` linking to `turn_index`, `char_start`, `char_end`, and `quoted_text` (verified to match the stored turn text).
+- `evaluation_method` (`DETERMINISTIC` | `CONTEXTUAL`)
+- `explanation`
+- `segment_id`, `char_start`, `char_end`, and `quoted_text` (verified to belong to the same `call_id` and match `segment.text[char_start:char_end]`).
 
 ### FR-6: Human Review & Adjudication
-- Reviewers can list and filter findings by status (`OPEN`, `CONFIRMED`, `FALSE_POSITIVE`, `ESCALATED`), severity, policy, and evaluation status (`COMPLETED`, `INCOMPLETE`, `FAILED`).
-- Reviewers can view the full call transcript with highlighted `EvidenceSpan`s.
-- Reviewers submit an adjudication (`POST /api/v1/findings/{finding_id}/adjudicate`) with `decision`, `reviewer_id`, and mandatory `rationale`.
-- All adjudications create immutable `ReviewDecision` and `AuditEvent` records.
+- Reviewers can list and filter calls (`GET /api/v1/calls`, `GET /api/v1/reviews/pending`) and findings (`GET /api/v1/findings`) by `agent_id`, `processing_status`, `safety_outcome`, `review_status`, `policy_id`, `severity`, `evaluation_method`, and date range.
+- Reviewers can view the full call transcript with highlighted evidence spans (`GET /api/v1/calls/{call_id}`).
+- Reviewers submit an adjudication (`POST /api/v1/calls/{call_id}/reviews`) with `decision` (`CONFIRMED_VIOLATION`, `FALSE_POSITIVE`, `ESCALATED`, `REVIEW_REQUIRED`), `reviewer_id`, mandatory `reason`, and optional `expected_version`.
+- All adjudications append an immutable `ReviewDecision` record preserving `previous_automated_outcome` and `previous_review_status`.
 
 ### FR-7: Operational & Safety Analytics Dashboard
 - Live metrics queried directly from PostgreSQL and Prometheus/Redis:

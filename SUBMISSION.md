@@ -35,7 +35,7 @@ Measured via `backend/benchmarks/run_load_benchmark.py` (Windows 11, 12 cores, P
 
 ## 7. Trade-offs & Scalability
 - **Modular Monolith vs Microservices:** Avoids RPC overhead at 100k calls/day while scaling API and workers independently.
-- **Bottleneck:** SQLite WAL single-writer locking drove burst `p99` to `4.13 s`. Deploying on PostgreSQL 16 (MVCC) and Redis 7 (via `docker-compose.yml`) is required to validate production 25+ calls/s burst SLAs.
+- **Bottleneck:** SQLite WAL single-writer locking drove burst `p99` to `4.13 s`. Deploying on PostgreSQL 16 (MVCC) and Redis 7 (defined in `docker-compose.yml`, not yet run on the Docker-less dev host) is required to validate production 25+ calls/s burst SLAs.
 - **Limitations:** No RBAC auth layer on review endpoints; external LLM accuracy not benchmarked against a live paid API key.
 
 ## 8. AI Assistance Audit Log

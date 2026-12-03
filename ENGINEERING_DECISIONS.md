@@ -14,12 +14,12 @@
 - **Decision:** Use Redis Streams (`XADD`, `XREADGROUP`, `XAUTOCLAIM`) with `MAXLEN` bounding and a DLQ stream (`voiceguard:calls:dlq`).
 - **Trade-offs:**
   - *Pros:* Sub-millisecond enqueue, built-in consumer groups and pending-entry recovery (`XAUTOCLAIM`), bounded memory, lightweight single-container deployment.
-  - *Cons:* Redis is in-memory/AOF rather than a distributed log like Kafka; mitigated by persisting `Call` + `Evaluation(PENDING)` in PostgreSQL *before* `XADD` and running a periodic reconciliation sweeper for stranded `PENDING` rows.
+  - *Cons:* Redis is in-memory/AOF rather than a distributed log like Kafka; mitigated by persisting `Call` + `TranscriptSegment[]` + `OutboxEvent(PENDING)` in PostgreSQL *before* `XADD` and running `OutboxDispatcher` to relay stranded `PENDING` rows.
 
 ## ADR-003: PostgreSQL as Single Source of Truth (with Strict Invariants)
 - **Status:** Accepted (Phase 0)
 - **Context:** Safety findings, evidence spans, and human review decisions require ACID integrity and relational queries for analytics.
-- **Decision:** Use PostgreSQL with SQLAlchemy 2.x (async) and Alembic migrations, enforcing uniqueness on `(agent_id, external_call_id)` and check constraints on `evidence_spans`.
+- **Decision:** Use PostgreSQL with SQLAlchemy 2.x (async) and Alembic migrations, enforcing uniqueness on `(agent_id, external_call_id)` and `idempotency_key`, and check constraints on `call_evaluations` and `safety_findings`.
 - **Trade-offs:**
   - *Pros:* Strong consistency, rich SQL aggregations for live dashboard analytics without a separate OLAP store at 100k calls/day (~15 GB/month).
   - *Cons:* Analytical queries share resources with writes; mitigated by proper indexing (`status`, `created_at`, `severity`, `policy_id`) and bounded connection pools.
@@ -27,7 +27,7 @@
 ## ADR-004: Two-Stage Evaluation Pipeline (Deterministic + Contextual)
 - **Status:** Accepted (Phase 0)
 - **Context:** Relying solely on an LLM judge is slow, expensive, non-deterministic, and vulnerable to prompt injection. Relying solely on regexes misses multi-turn contextual manipulation.
-- **Decision:** Stage 1 runs fast deterministic invariants and rules; Stage 2 runs a pluggable contextual evaluator (default local heuristic + optional LLM adapter) behind a strict timeout and circuit breaker. Partial failure marks the evaluation `INCOMPLETE`.
+- **Decision:** Stage 1 runs fast deterministic invariants and rules; Stage 2 runs a pluggable contextual evaluator (default local heuristic + optional LLM adapter) behind a strict timeout and bounded retries (`ContextualEvaluationRunner`). Stage 2 failure sets `semantic_status = FAILED`, `evaluation_coverage = PARTIAL`, and `safety_outcome = REVIEW_REQUIRED` (or `FLAGGED` if critical deterministic findings exist).
 - **Trade-offs:**
   - *Pros:* Deterministic rules always execute and are 100% reproducible; system works offline without external LLM keys; failures are explicit.
   - *Cons:* Local contextual heuristics have bounded semantic recall compared to large LLMs; explicitly documented in Coverage & Uncertainty reporting.
