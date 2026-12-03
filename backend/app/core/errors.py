@@ -69,6 +69,15 @@ class ReviewConflictError(VoiceGuardError):
         )
 
 
+class BackpressureError(VoiceGuardError):
+    def __init__(self, stream_len: int, max_len: int) -> None:
+        super().__init__(
+            error_code="QUEUE_SATURATED",
+            message=f"Ingestion queue saturated ({stream_len}/{max_len}); retry shortly",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(VoiceGuardError)
     async def handle_domain_error(_: Request, exc: VoiceGuardError) -> JSONResponse:

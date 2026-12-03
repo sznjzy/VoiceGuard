@@ -1,3 +1,4 @@
+import logging
 import time
 from datetime import datetime
 from uuid import UUID
@@ -5,8 +6,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_outbox_publisher
-from app.core.errors import NotFoundError
+from app.api.deps import get_outbox_publisher, get_redis_client
+from app.core.config import get_settings
+from app.core.errors import BackpressureError, IdempotencyConflictError, NotFoundError
 from app.core.metrics import (
     CALLS_RECEIVED_TOTAL,
     CALLS_REJECTED_TOTAL,
@@ -35,6 +37,7 @@ from app.services.outbox import OutboxPublisher
 from app.services.review_service import ReviewService
 
 router = APIRouter(prefix="/api/v1/calls", tags=["calls"])
+logger = logging.getLogger(__name__)
 
 
 def _to_eval_out(ev) -> EvaluationSummaryOut:
@@ -85,13 +88,32 @@ async def ingest_call(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     session: AsyncSession = Depends(get_db_session),
     publisher: OutboxPublisher | None = Depends(get_outbox_publisher),
+    redis_client=Depends(get_redis_client),
 ) -> CallIngestResponse:
+    settings = get_settings()
+    if redis_client is not None:
+        try:
+            stream_len = await redis_client.xlen(settings.redis_stream_name)
+            if stream_len >= settings.redis_max_stream_len:
+                CALLS_REJECTED_TOTAL.labels(reason="queue_saturated").inc()
+                raise BackpressureError(stream_len, settings.redis_max_stream_len)
+        except BackpressureError:
+            raise
+        except Exception as exc:
+            logger.warning(
+                "backpressure_redis_check_failed",
+                extra={"extra_fields": {"error": str(exc)}},
+            )
+
     start = time.perf_counter()
     service = CallIngestionService(session=session, publisher=publisher)
     try:
         result = await service.ingest_call(payload, idempotency_key=idempotency_key)
-    except Exception:
+    except IdempotencyConflictError:
         CALLS_REJECTED_TOTAL.labels(reason="idempotency_conflict").inc()
+        raise
+    except Exception:
+        CALLS_REJECTED_TOTAL.labels(reason="internal_error").inc()
         raise
     finally:
         INGESTION_DURATION_SECONDS.observe(time.perf_counter() - start)

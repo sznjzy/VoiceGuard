@@ -17,10 +17,18 @@ from app.main import create_app
 
 
 class FakeRedis:
-    def __init__(self, healthy: bool = True, fail_xadd: bool = False) -> None:
+    def __init__(self, healthy: bool = True, fail_xadd: bool = False, stream_len_override: int | None = None) -> None:
         self.healthy = healthy
         self.fail_xadd = fail_xadd
+        self.stream_len_override = stream_len_override
         self.stream_entries: list[tuple[str, dict]] = []
+
+    async def xlen(self, _name: str) -> int:
+        if not self.healthy:
+            raise ConnectionError("Redis unavailable")
+        if self.stream_len_override is not None:
+            return self.stream_len_override
+        return len(self.stream_entries)
 
     async def ping(self) -> bool:
         if not self.healthy:

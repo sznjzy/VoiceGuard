@@ -179,3 +179,11 @@ async def test_concurrent_duplicate_submissions_produce_single_call(
     ).scalar_one()
     assert call_count == 1
     assert outbox_count == 1
+
+
+async def test_queue_saturation_triggers_backpressure_503(client, fake_redis):
+    fake_redis.stream_len_override = 100_000  # >= default redis_max_stream_len=50000
+    payload = make_valid_call_payload(external_call_id="ext-backpressure-1")
+    resp = await client.post("/api/v1/calls", json=payload)
+    assert resp.status_code == 503
+    assert resp.json()["error_code"] == "QUEUE_SATURATED"

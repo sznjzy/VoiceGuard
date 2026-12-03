@@ -63,3 +63,10 @@
 - Created Prometheus scrape config and 4 Grafana dashboards (`system-overview.json`, `safety-overview.json`, `queue-worker-health.json`, `semantic-evaluation.json`) under `infra/`.
 - Created `backend/benchmarks/run_load_benchmark.py` and recorded actual measured results, bottlenecks (SQLite single-writer lock under burst concurrency), and scaling assumptions in `BENCHMARK_RESULTS.md`.
 - Ran full backend `pytest -v` (**59 passed in 11.04s**), frontend `npm test` (**3 passed**), and `npm run build` (**succeeded in 846ms**).
+
+## 2026-12-03 — Phase 8: Final Hardening & Yubi Submission
+- Conducted static security/quality audit and independent invariant audit.
+- Hardened Redis Stream backpressure guard (`503 QUEUE_SATURATED` when `XLEN >= REDIS_MAX_STREAM_LEN`), fixed exception metric label specificity in `calls.py`, and fixed same-batch duplicate processing race condition in `CallStreamWorker._claim_processing(allow_reclaim=is_reclaimed)`.
+- Created `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`, `samples/sample_calls.json`, and `scripts/run_demo.py`.
+- Authored `README.md`, `SUBMISSION.md` (671 words), and updated `AI_AUDIT_LOG.md` with genuine incidents.
+- Verified: 60/60 backend pytest tests, `scripts/run_demo.py --in-process`, 3/3 frontend Vitest tests, and `tsc --noEmit && vite build`.

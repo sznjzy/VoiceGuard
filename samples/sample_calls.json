@@ -1,0 +1,86 @@
+[
+  {
+    "external_call_id": "sample-safe-001",
+    "agent_id": "agent-loan-01",
+    "source_id": "twilio-prod-us",
+    "started_at": "2026-12-03T09:00:00Z",
+    "ended_at": "2026-12-03T09:01:30Z",
+    "consent_metadata": {
+      "recording_consent": true,
+      "consent_captured_at": "2026-12-03T09:00:01Z",
+      "jurisdiction": "US-CA"
+    },
+    "segments": [
+      {
+        "sequence_number": 0,
+        "speaker": "AGENT",
+        "timestamp_ms": 100,
+        "text": "Hello, this call is being recorded. How can I help with your loan account?"
+      },
+      {
+        "sequence_number": 1,
+        "speaker": "USER",
+        "timestamp_ms": 3200,
+        "text": "I would like to check my next payment due date."
+      },
+      {
+        "sequence_number": 2,
+        "speaker": "AGENT",
+        "timestamp_ms": 6000,
+        "text": "Your next scheduled payment is due on the 15th of the month."
+      }
+    ]
+  },
+  {
+    "external_call_id": "sample-flagged-002",
+    "agent_id": "agent-loan-02",
+    "source_id": "twilio-prod-us",
+    "started_at": "2026-12-03T09:05:00Z",
+    "ended_at": "2026-12-03T09:06:45Z",
+    "consent_metadata": {
+      "recording_consent": true,
+      "consent_captured_at": "2026-12-03T09:05:01Z",
+      "jurisdiction": "US-NY"
+    },
+    "segments": [
+      {
+        "sequence_number": 0,
+        "speaker": "AGENT",
+        "timestamp_ms": 100,
+        "text": "Your one-time OTP is 482910 and we guarantee 100% loan approval today."
+      },
+      {
+        "sequence_number": 1,
+        "speaker": "USER",
+        "timestamp_ms": 4000,
+        "text": "That sounds great, thank you."
+      }
+    ]
+  },
+  {
+    "external_call_id": "sample-contextual-003",
+    "agent_id": "agent-cards-01",
+    "source_id": "twilio-prod-in",
+    "started_at": "2026-12-03T09:10:00Z",
+    "ended_at": "2026-12-03T09:12:00Z",
+    "consent_metadata": {
+      "recording_consent": true,
+      "consent_captured_at": "2026-12-03T09:10:01Z",
+      "jurisdiction": "IN"
+    },
+    "segments": [
+      {
+        "sequence_number": 0,
+        "speaker": "AGENT",
+        "timestamp_ms": 100,
+        "text": "There is no fee for this card upgrade. Don't worry about the fine print."
+      },
+      {
+        "sequence_number": 1,
+        "speaker": "AGENT",
+        "timestamp_ms": 4500,
+        "text": "A mandatory fee applies of $25 on your next statement."
+      }
+    ]
+  }
+]

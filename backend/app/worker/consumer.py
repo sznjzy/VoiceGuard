@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import timezone
 import json
 import logging
 import time
@@ -102,7 +103,7 @@ class CallStreamWorker:
         await self.ensure_group()
         await self._refresh_queue_metrics()
 
-        messages: list[tuple[str, dict[str, Any]]] = []
+        messages: list[tuple[str, dict[str, Any], bool]] = []
 
         # 1. Recover idle pending messages left by crashed workers
         reclaimed = await self.redis.xautoclaim(
@@ -114,7 +115,8 @@ class CallStreamWorker:
             count=self.settings.worker_batch_size,
         )
         if reclaimed and len(reclaimed) >= 2 and reclaimed[1]:
-            messages.extend(reclaimed[1])
+            for msg_id, fields in reclaimed[1]:
+                messages.append((msg_id, fields, True))
 
         # 2. Read new messages
         read_res = await self.redis.xreadgroup(
@@ -126,14 +128,15 @@ class CallStreamWorker:
         )
         if read_res:
             for _stream_name, entries in read_res:
-                messages.extend(entries)
+                for msg_id, fields in entries:
+                    messages.append((msg_id, fields, False))
 
         if not messages:
             return 0
 
         tasks: list[asyncio.Task[None]] = []
-        for msg_id, fields in messages:
-            task = asyncio.create_task(self._bounded_process(msg_id, fields))
+        for msg_id, fields, is_reclaimed in messages:
+            task = asyncio.create_task(self._bounded_process(msg_id, fields, is_reclaimed))
             self._in_flight.add(task)
             task.add_done_callback(self._in_flight.discard)
             tasks.append(task)
@@ -176,11 +179,15 @@ class CallStreamWorker:
             if pending:
                 await asyncio.gather(*pending, return_exceptions=True)
 
-    async def _bounded_process(self, message_id: str, fields: dict[str, Any]) -> None:
+    async def _bounded_process(
+        self, message_id: str, fields: dict[str, Any], is_reclaimed: bool = False
+    ) -> None:
         async with self._semaphore:
-            await self._process_message(message_id, fields)
+            await self._process_message(message_id, fields, is_reclaimed=is_reclaimed)
 
-    async def _process_message(self, message_id: str, fields: dict[str, Any]) -> None:
+    async def _process_message(
+        self, message_id: str, fields: dict[str, Any], is_reclaimed: bool = False
+    ) -> None:
         # 1. Parse and validate message structure (poison message detection)
         try:
             dedupe_key = str(fields["dedupe_key"]).strip()
@@ -206,7 +213,9 @@ class CallStreamWorker:
 
         # 2. Claim idempotent processing state in DB
         try:
-            claim_state, attempt_count = await self._claim_processing(dedupe_key, call_id)
+            claim_state, attempt_count = await self._claim_processing(
+                dedupe_key, call_id, allow_reclaim=is_reclaimed
+            )
         except Exception as exc:
             logger.error(
                 "worker_db_claim_failed",
@@ -309,7 +318,7 @@ class CallStreamWorker:
         await self._ack(message_id)
 
     async def _claim_processing(
-        self, dedupe_key: str, call_id: uuid.UUID
+        self, dedupe_key: str, call_id: uuid.UUID, allow_reclaim: bool = False
     ) -> tuple[str, int]:
         now = utc_now()
         async with self.session_factory() as session:
@@ -324,6 +333,9 @@ class CallStreamWorker:
                     return "ALREADY_COMPLETED", existing.attempt_count
                 if existing.status == ProcessingStatus.FAILED.value:
                     return "ALREADY_FAILED", existing.attempt_count
+
+                if not allow_reclaim:
+                    return "CONCURRENT_ACTIVE", existing.attempt_count
 
                 existing.attempt_count += 1
                 existing.worker_id = self.consumer_name
