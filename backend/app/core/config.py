@@ -24,8 +24,27 @@ class Settings(BaseSettings):
 
     redis_url: str = Field(default="redis://localhost:6379/0")
     redis_stream_name: str = Field(default="voiceguard:calls")
+    redis_dlq_stream_name: str = Field(default="voiceguard:calls:dlq")
+    redis_consumer_group: str = Field(default="voiceguard-evaluators")
     redis_max_stream_len: int = Field(default=50000, ge=100)
 
+    # Outbox Dispatcher
+    outbox_batch_size: int = Field(default=50, ge=1, le=500)
+    outbox_poll_interval_seconds: float = Field(default=0.5, gt=0.0)
+    outbox_lease_seconds: int = Field(default=30, ge=1)
+    outbox_max_publish_attempts: int = Field(default=10, ge=1)
+    outbox_backoff_base_seconds: float = Field(default=1.0, gt=0.0)
+    outbox_backoff_max_seconds: float = Field(default=60.0, gt=0.0)
+
+    # Worker Consumer
+    worker_batch_size: int = Field(default=20, ge=1, le=200)
+    worker_max_concurrency: int = Field(default=8, ge=1, le=128)
+    worker_block_ms: int = Field(default=1000, ge=50)
+    worker_claim_min_idle_ms: int = Field(default=15000, ge=100)
+    worker_max_processing_attempts: int = Field(default=5, ge=1)
+    worker_shutdown_timeout_seconds: float = Field(default=15.0, gt=0.0)
+
+    # Ingestion Limits
     max_payload_bytes: int = Field(default=1_048_576, ge=1024)  # 1 MiB
     max_transcript_segments: int = Field(default=2000, ge=1)
 

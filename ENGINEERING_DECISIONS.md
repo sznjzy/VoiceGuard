@@ -31,3 +31,8 @@
 - **Trade-offs:**
   - *Pros:* Deterministic rules always execute and are 100% reproducible; system works offline without external LLM keys; failures are explicit.
   - *Cons:* Local contextual heuristics have bounded semantic recall compared to large LLMs; explicitly documented in Coverage & Uncertainty reporting.
+## ADR-005: `prometheus-client` for Operational Metrics
+- **Status:** Accepted (Phase 2)
+- **Context:** Phase 2 requires exposing outbox backlog, queue backlog, pending messages, processing successes/failures/retries, DLQ counts, and processing duration.
+- **Decision:** Add pinned `prometheus-client==0.21.1` to `backend/requirements.txt` and expose `/metrics` in FastAPI.
+- **Trade-offs:** Standard, lightweight Prometheus exposition format with zero external runtime sidecars required; strictly enforces low-cardinality labels (no `call_id` labels).

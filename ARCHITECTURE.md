@@ -66,9 +66,10 @@ We explicitly reject a microservices split (e.g., separate Ingestion, Rule, LLM,
 Implemented in Phase 1:
 - `calls`: `id` (UUID PK), `external_call_id`, `agent_id`, `source_id`, `idempotency_key` (unique), `payload_hash` (SHA-256), `received_at`, `started_at`, `ended_at`, `processing_status` (`PENDING|PROCESSING|COMPLETED|INCOMPLETE|FAILED`), `consent_metadata` (JSON), `created_at`, `updated_at`. Unique constraints on `(agent_id, external_call_id)` and `idempotency_key`.
 - `transcript_segments`: `id` (UUID PK), `call_id` (FK -> `calls.id` CASCADE), `sequence_number` (`>= 0`), `speaker` (`AGENT|USER|SYSTEM`), `timestamp_ms` (`>= 0`), `text` (non-empty). Unique constraint on `(call_id, sequence_number)`.
-- `outbox_events`: `id` (UUID PK), `aggregate_type`, `aggregate_id`, `event_type`, `dedupe_key` (unique), `payload_json`, `status` (`PENDING|PUBLISHED|FAILED`), `publish_attempts`, `last_error`, `created_at`, `published_at`.
+- `outbox_events`: `id` (UUID PK), `aggregate_type`, `aggregate_id`, `event_type`, `dedupe_key` (unique), `payload_json`, `status` (`PENDING|PUBLISHED|FAILED`), `publish_attempts`, `last_error`, `next_attempt_at`, `locked_until`, `created_at`, `published_at`.
+- `processed_events`: `id` (UUID PK), `dedupe_key` (unique), `call_id` (unique FK -> `calls.id` CASCADE), `status` (`PROCESSING|COMPLETED|FAILED`), `attempt_count`, `worker_id`, `last_error`, `started_at`, `completed_at`, `updated_at`.
 
-Planned for Phase 2–4:
+Planned for Phase 3–5:
 - `policies`, `evaluations`, `findings`, `evidence_spans`, `review_decisions`, `audit_events`.
 
 ### 2.5 React + TypeScript + Vite Frontend (`frontend/`)
@@ -150,3 +151,11 @@ Optional header: `Idempotency-Key: <key>` (defaults to `<agent_id>:<external_cal
   "details": null
 }
 ```
+
+---
+
+## 5. Phase 2 Delivery Guarantees & Failure Recovery
+- **At-Least-Once Transport + Idempotent Logical Processing:** `OutboxDispatcher` (`backend/app/worker/outbox_dispatcher.py`) claims unpublished `PENDING` rows via lease (`locked_until`, plus `FOR UPDATE SKIP LOCKED` on PostgreSQL) and marks `PUBLISHED` only after Redis `XADD` succeeds. Failures schedule bounded exponential backoff (`next_attempt_at`) and preserve events on retry exhaustion (`status = FAILED`).
+- **Consumer Group & Crash Recovery:** `CallStreamWorker` (`backend/app/worker/consumer.py`) uses `XREADGROUP` with `asyncio.Semaphore(worker_max_concurrency)`, `XAUTOCLAIM` to recover idle pending entries from crashed workers, and `processed_events` unique constraints (`dedupe_key`, `call_id`) to ensure duplicate deliveries or crashes before `XACK` never cause duplicate logical processing.
+- **Poison Messages & Retry Exhaustion:** Malformed payloads (`POISON_MESSAGE`) and calls exceeding `worker_max_processing_attempts` (`RETRY_EXHAUSTED`) are routed to `voiceguard:calls:dlq` and `XACK`ed after updating DB state to `FAILED`.
+- **Observability:** `GET /metrics` exposes low-cardinality Prometheus metrics (`voiceguard_outbox_backlog`, `voiceguard_queue_backlog`, `voiceguard_pending_messages`, `voiceguard_dlq_depth`, `voiceguard_processing_success_total`, `voiceguard_processing_failure_total`, `voiceguard_processing_retry_total`, `voiceguard_dlq_total`, `voiceguard_processing_duration_seconds`).
