@@ -79,11 +79,9 @@ npm run build
 
 ---
 
-## 6. Documentation & Benchmarks
-- **API Contracts:** [API_CONTRACTS.md](API_CONTRACTS.md)
-- **Architecture & ADRs:** [ARCHITECTURE.md](ARCHITECTURE.md), [ENGINEERING_DECISIONS.md](ENGINEERING_DECISIONS.md)
-- **Policy Catalog:** [POLICY_CATALOG.md](POLICY_CATALOG.md), [CONTEXTUAL_EVALUATION.md](CONTEXTUAL_EVALUATION.md)
-- **Benchmark Summary:** [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md) — In-process benchmark measured `7.04 calls/s` sustained (`107.86 ms` p95), `17.58 calls/s` burst (`10-way`), `13.76 calls/s` competing worker evaluation, and `4.59 MiB` peak Python heap.
+## 6. Benchmark Summary
+- In-process benchmark (`backend/benchmarks/run_load_benchmark.py`) measured `7.04 calls/s` sustained (`107.86 ms` p95), `17.58 calls/s` burst (`10-way`), `13.76 calls/s` competing worker evaluation, and `4.59 MiB` peak Python heap.
+- Interactive OpenAPI documentation is available at `/docs` when the API is running, and full technical details are in [SUBMISSION.md](SUBMISSION.md).
 
 ## 7. Known Limitations
 - Local tests and benchmarks executed against isolated SQLite WAL (`aiosqlite`) and `InMemoryRedisStreams` because Docker/PostgreSQL/Redis are not installed on the development Windows host; networked PostgreSQL 16 + Redis 7 verification is required before production SLA sign-off.
