@@ -76,3 +76,18 @@ desktop.ini
 logs/
 tmp/
 temp/
+
+# Local-only documentation & scaffolding (excluded from GitHub submission)
+AGENTS.md
+AI_AUDIT_LOG.md
+API_CONTRACTS.md
+ARCHITECTURE.md
+BENCHMARK_RESULTS.md
+CONTEXTUAL_EVALUATION.md
+DEVELOPMENT_LOG.md
+ENGINEERING_DECISIONS.md
+IMPLEMENTATION_PLAN.md
+POLICY_CATALOG.md
+PROJECT_SPEC.md
+project-state/
+.agents/
