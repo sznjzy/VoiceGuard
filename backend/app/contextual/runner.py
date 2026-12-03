@@ -1,12 +1,14 @@
 import asyncio
 from dataclasses import dataclass
 import logging
+import time
 
 from app.contextual.mock_provider import HeuristicMockContextualProvider
 from app.contextual.openai_compatible_provider import ExternalLLMContextualProvider
 from app.contextual.prompt_builder import build_contextual_request
 from app.contextual.schemas import CONTEXTUAL_POLICY_CATALOG, ContextualProvider
 from app.core.config import Settings
+from app.core.metrics import LLM_DURATION_SECONDS, LLM_REQUESTS_TOTAL
 from app.policies.base import PolicyFinding, PolicyInput
 
 logger = logging.getLogger(__name__)
@@ -52,8 +54,10 @@ class ContextualEvaluationRunner:
         request = build_contextual_request(call_input)
         seg_by_seq = {s.sequence_number: s for s in call_input.segments}
 
+        provider_label = getattr(self.provider, "provider_name", "unknown")
         last_error: str | None = None
         for attempt in range(self.max_retries + 1):
+            start = time.perf_counter()
             try:
                 response = await asyncio.wait_for(
                     self.provider.evaluate(request),
@@ -97,6 +101,10 @@ class ContextualEvaluationRunner:
                         )
                     )
 
+                LLM_DURATION_SECONDS.labels(provider=provider_label).observe(
+                    time.perf_counter() - start
+                )
+                LLM_REQUESTS_TOTAL.labels(provider=provider_label, status="completed").inc()
                 return ContextualRunResult(
                     status="COMPLETED",
                     provider_name=response.provider_name,
@@ -106,8 +114,16 @@ class ContextualEvaluationRunner:
                 )
 
             except asyncio.TimeoutError:
+                LLM_DURATION_SECONDS.labels(provider=provider_label).observe(
+                    time.perf_counter() - start
+                )
+                LLM_REQUESTS_TOTAL.labels(provider=provider_label, status="timeout").inc()
                 last_error = f"Contextual evaluation timed out after {self.timeout_seconds}s"
             except Exception as exc:
+                LLM_DURATION_SECONDS.labels(provider=provider_label).observe(
+                    time.perf_counter() - start
+                )
+                LLM_REQUESTS_TOTAL.labels(provider=provider_label, status="error").inc()
                 last_error = str(exc)
 
             logger.warning(

@@ -1,6 +1,7 @@
 # HANDOFF.md
 
-## Context for Next Phase (Containerization & Load Benchmarking)
-1. **Frontend Ready:** `frontend/` builds cleanly (`npm run build`) and proxies `/api`, `/health`, `/metrics` to `http://localhost:8000` in Vite dev mode.
-2. **Telemetry Gaps Identified in UI:** `SystemHealthPage` explicitly marks `API HTTP Throughput` and `LLM Latency` as `"Not instrumented"` because `/metrics` currently instruments worker/queue metrics only.
-3. **Mandatory Skills:** Consult `.agents/skills/performance-observability/SKILL.md` before running load benchmarks and recording results in `BENCHMARK_RESULTS.md`.
+## Project Summary (Phases 0–7 Complete)
+1. **Backend:** `backend/` — FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic (`0001`–`0005`), Redis Streams Outbox/Worker, Deterministic Policy Engine (5 policies), Contextual Evaluator, Audit/Review/Statistics APIs, Prometheus `/metrics`.
+2. **Frontend:** `frontend/` — React 18, TypeScript, Vite dark operations dashboard (Overview, Violations, Call Investigation Workbench, System Health).
+3. **Observability & Benchmarks:** `infra/prometheus/`, `infra/grafana/dashboards/`, `backend/benchmarks/run_load_benchmark.py`, `BENCHMARK_RESULTS.md`.
+4. **Next Infrastructure Step (When Deploying to Prod/Staging):** Run against live PostgreSQL 16 + Redis 7 containers via Docker Compose to validate networked burst SLA beyond SQLite WAL single-writer limits.

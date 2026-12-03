@@ -1,0 +1,44 @@
+{
+  "title": "VoiceGuard — Safety Overview",
+  "uid": "vg-safety-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Safety Findings Rate by Severity",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum(rate(voiceguard_safety_findings_total[5m])) by (severity)", "legendFormat": "{{severity}}" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Findings by Evaluation Method",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum(increase(voiceguard_safety_findings_total[1h])) by (evaluation_method)", "legendFormat": "{{evaluation_method}}" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Evaluation Failures by Stage",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum(rate(voiceguard_evaluation_failures_total[5m])) by (stage)", "legendFormat": "{{stage}}" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Calls Received (Accepted vs Deduplicated)",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum(voiceguard_calls_received_total) by (result)", "legendFormat": "{{result}}" }
+      ]
+    }
+  ]
+}

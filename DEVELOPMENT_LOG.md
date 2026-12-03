@@ -57,3 +57,9 @@
   - `CallsPage` & `CallDetailPage`: search/filter/pagination, chronological `TranscriptViewer` with safe inline evidence-span `<mark>` highlighting, `FindingsPanel`, append-only review history, and optimistic-version `ReviewForm`.
   - `SystemHealthPage`: live `/health/ready` dependency status, `/metrics` queue/worker/error-rate telemetry, and explicit `"Not instrumented"` indicators for API HTTP throughput & dedicated LLM latency histogram.
 - Ran `npm test` (Vitest + RTL): **3 passed**; ran `npm run build` (`tsc --noEmit && vite build`): **succeeded in 1.00s**.
+
+## 2026-12-03 — Phase 7: Performance, Observability & Scalability
+- Instrumented full low-cardinality Prometheus metrics (`voiceguard_http_requests_total`, `voiceguard_calls_received_total`, `voiceguard_calls_rejected_total`, `voiceguard_ingestion_duration_seconds`, `voiceguard_safety_findings_total`, `voiceguard_evaluation_failures_total`, `voiceguard_llm_requests_total`, `voiceguard_llm_duration_seconds`) and updated `SystemHealthPage` to display real API & LLM metrics.
+- Created Prometheus scrape config and 4 Grafana dashboards (`system-overview.json`, `safety-overview.json`, `queue-worker-health.json`, `semantic-evaluation.json`) under `infra/`.
+- Created `backend/benchmarks/run_load_benchmark.py` and recorded actual measured results, bottlenecks (SQLite single-writer lock under burst concurrency), and scaling assumptions in `BENCHMARK_RESULTS.md`.
+- Ran full backend `pytest -v` (**59 passed in 11.04s**), frontend `npm test` (**3 passed**), and `npm run build` (**succeeded in 846ms**).

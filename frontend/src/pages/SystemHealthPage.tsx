@@ -64,14 +64,23 @@ export function SystemHealthPage({ refreshTick }: SystemHealthPageProps) {
           <MetricCard label="PostgreSQL" value={health?.checks.database ?? "unknown"} />
           <MetricCard label="Redis Streams" value={health?.checks.redis ?? "unknown"} />
           <MetricCard
-            label="API HTTP Throughput"
-            value="Not instrumented"
-            subtitle="Requires HTTP request counter middleware"
+            label="API HTTP Requests"
+            value={metrics?.httpRequestsTotal ?? 0}
+            subtitle={
+              metrics?.avgIngestionDurationMs !== null &&
+              metrics?.avgIngestionDurationMs !== undefined
+                ? `Avg ingestion: ${metrics.avgIngestionDurationMs} ms`
+                : "No ingestion samples yet"
+            }
           />
           <MetricCard
-            label="LLM Latency"
-            value="Not instrumented"
-            subtitle="Requires dedicated Stage 2 histogram"
+            label="LLM / Contextual Latency"
+            value={
+              metrics?.avgLlmDurationMs !== null && metrics?.avgLlmDurationMs !== undefined
+                ? `${metrics.avgLlmDurationMs} ms`
+                : "No samples"
+            }
+            subtitle={`Requests: ${metrics?.llmRequestsTotal ?? 0}`}
           />
         </div>
       </section>

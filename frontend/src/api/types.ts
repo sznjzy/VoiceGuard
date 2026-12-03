@@ -159,6 +159,12 @@ export interface HealthReady {
 }
 
 export interface ParsedMetrics {
+  httpRequestsTotal: number | null;
+  callsReceivedTotal: number | null;
+  callsRejectedTotal: number | null;
+  avgIngestionDurationMs: number | null;
+  llmRequestsTotal: number | null;
+  avgLlmDurationMs: number | null;
   outboxBacklog: number | null;
   queueBacklog: number | null;
   pendingMessages: number | null;

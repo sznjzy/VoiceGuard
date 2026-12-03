@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.core.logging import correlation_id_ctx
+from app.core.metrics import CALLS_REJECTED_TOTAL
 
 
 class ErrorResponse(BaseModel):
@@ -80,7 +81,9 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(status_code=exc.status_code, content=body.model_dump())
 
     @app.exception_handler(RequestValidationError)
-    async def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        if request.url.path == "/api/v1/calls":
+            CALLS_REJECTED_TOTAL.labels(reason="validation_error").inc()
         body = ErrorResponse(
             error_code="VALIDATION_ERROR",
             message="Request validation failed",

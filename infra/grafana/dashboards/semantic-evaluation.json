@@ -1,0 +1,47 @@
+{
+  "title": "VoiceGuard — Semantic Evaluation",
+  "uid": "vg-semantic-evaluation",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "LLM / Contextual Requests by Status",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum(rate(voiceguard_llm_requests_total[5m])) by (provider, status)", "legendFormat": "{{provider}}:{{status}}" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "LLM / Contextual Latency (p50 / p95 / p99)",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum(rate(voiceguard_llm_duration_seconds_bucket[5m])) by (le, provider))", "legendFormat": "p50 {{provider}}" },
+        { "expr": "histogram_quantile(0.95, sum(rate(voiceguard_llm_duration_seconds_bucket[5m])) by (le, provider))", "legendFormat": "p95 {{provider}}" },
+        { "expr": "histogram_quantile(0.99, sum(rate(voiceguard_llm_duration_seconds_bucket[5m])) by (le, provider))", "legendFormat": "p99 {{provider}}" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Timeout & Error Rate",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum(rate(voiceguard_llm_requests_total{status=\"timeout\"}[5m])) / clamp_min(sum(rate(voiceguard_llm_requests_total[5m])), 1)", "legendFormat": "timeout_ratio" },
+        { "expr": "sum(rate(voiceguard_llm_requests_total{status=\"error\"}[5m])) / clamp_min(sum(rate(voiceguard_llm_requests_total[5m])), 1)", "legendFormat": "error_ratio" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Contextual Evaluation Failures",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "rate(voiceguard_evaluation_failures_total{stage=\"contextual\"}[5m])", "legendFormat": "contextual_failures/s" }
+      ]
+    }
+  ]
+}

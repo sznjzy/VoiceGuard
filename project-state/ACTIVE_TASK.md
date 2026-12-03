@@ -1,5 +1,4 @@
 # ACTIVE_TASK.md
 
-- **Task:** Phase 6 — VoiceGuard Frontend and Operations Dashboard
-- **Status:** Complete (Vitest 3/3 passed, `tsc --noEmit && vite build` passed, checkpoint commit created).
-- **Next Action:** Awaiting user approval for containerization & load benchmarking.
+- **Task:** Phase 7 — Performance, Observability and Scalability
+- **Status:** Complete (all 59 backend tests + 3 frontend tests + Vite build + load benchmark complete, checkpoint committed & pushed).

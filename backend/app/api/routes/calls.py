@@ -1,3 +1,4 @@
+import time
 from datetime import datetime
 from uuid import UUID
 
@@ -6,6 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_outbox_publisher
 from app.core.errors import NotFoundError
+from app.core.metrics import (
+    CALLS_RECEIVED_TOTAL,
+    CALLS_REJECTED_TOTAL,
+    INGESTION_DURATION_SECONDS,
+)
 from app.db.models import ProcessingStatus
 from app.db.session import get_db_session
 from app.repositories.investigation_repository import InvestigationRepository
@@ -80,8 +86,19 @@ async def ingest_call(
     session: AsyncSession = Depends(get_db_session),
     publisher: OutboxPublisher | None = Depends(get_outbox_publisher),
 ) -> CallIngestResponse:
+    start = time.perf_counter()
     service = CallIngestionService(session=session, publisher=publisher)
-    result = await service.ingest_call(payload, idempotency_key=idempotency_key)
+    try:
+        result = await service.ingest_call(payload, idempotency_key=idempotency_key)
+    except Exception:
+        CALLS_REJECTED_TOTAL.labels(reason="idempotency_conflict").inc()
+        raise
+    finally:
+        INGESTION_DURATION_SECONDS.observe(time.perf_counter() - start)
+
+    CALLS_RECEIVED_TOTAL.labels(
+        result="deduplicated" if result.deduplicated else "accepted"
+    ).inc()
 
     if result.deduplicated:
         response.status_code = status.HTTP_200_OK

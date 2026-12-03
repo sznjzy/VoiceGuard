@@ -1,0 +1,51 @@
+{
+  "title": "VoiceGuard — Queue & Worker Health",
+  "uid": "vg-queue-worker-health",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Outbox, Queue & PEL Backlogs",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "voiceguard_outbox_backlog", "legendFormat": "outbox_pending" },
+        { "expr": "voiceguard_queue_backlog", "legendFormat": "redis_stream_len" },
+        { "expr": "voiceguard_pending_messages", "legendFormat": "redis_pel_pending" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Worker Processing Duration (p50 / p95 / p99)",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum(rate(voiceguard_processing_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p50" },
+        { "expr": "histogram_quantile(0.95, sum(rate(voiceguard_processing_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p95" },
+        { "expr": "histogram_quantile(0.99, sum(rate(voiceguard_processing_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p99" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Retry & Dead-Letter Activity",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "rate(voiceguard_processing_retry_total[5m])", "legendFormat": "retries/s" },
+        { "expr": "sum(rate(voiceguard_dlq_total[5m])) by (reason)", "legendFormat": "dlq:{{reason}}" },
+        { "expr": "voiceguard_dlq_depth", "legendFormat": "dlq_depth" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Worker Success vs Failure Rate",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "rate(voiceguard_processing_success_total[5m])", "legendFormat": "success/s" },
+        { "expr": "sum(rate(voiceguard_processing_failure_total[5m])) by (reason)", "legendFormat": "fail:{{reason}}" }
+      ]
+    }
+  ]
+}

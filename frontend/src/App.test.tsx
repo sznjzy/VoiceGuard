@@ -28,6 +28,13 @@ const MOCK_STATS = {
 };
 
 const MOCK_METRICS_TEXT = `
+voiceguard_http_requests_total{method="POST",path_template="/api/v1/calls",status_code="202"} 12.0
+voiceguard_calls_received_total{result="accepted"} 12.0
+voiceguard_ingestion_duration_seconds_sum 0.12
+voiceguard_ingestion_duration_seconds_count 12.0
+voiceguard_llm_requests_total{provider="mock-heuristic",status="completed"} 10.0
+voiceguard_llm_duration_seconds_sum{provider="mock-heuristic"} 0.05
+voiceguard_llm_duration_seconds_count{provider="mock-heuristic"} 10.0
 voiceguard_outbox_backlog 0.0
 voiceguard_queue_backlog 3.0
 voiceguard_pending_messages 1.0

@@ -11,6 +11,7 @@ from app.contextual.runner import (
     build_contextual_provider,
 )
 from app.core.config import Settings, get_settings
+from app.core.metrics import EVALUATION_FAILURES_TOTAL, SAFETY_FINDINGS_TOTAL
 from app.db.models import Call, CallEvaluation, SafetyFinding, TranscriptSegment, utc_now
 from app.policies.base import (
     EvaluationCoverage,
@@ -96,10 +97,14 @@ class EvaluationService:
 
         # Stage 1: Deterministic policy engine (always runs)
         det_result = self.engine.evaluate(policy_input)
+        if det_result.processing_status == "FAILED":
+            EVALUATION_FAILURES_TOTAL.labels(stage="deterministic").inc()
 
         # Stage 2: Contextual AI evaluation (complementary, never clears Stage 1)
         if self.contextual_runner is not None and ordered_segments:
             ctx_result = await self.contextual_runner.run(policy_input)
+            if ctx_result.status == "FAILED":
+                EVALUATION_FAILURES_TOTAL.labels(stage="contextual").inc()
         else:
             ctx_result = ContextualRunResult(
                 status="SKIPPED",
@@ -110,6 +115,11 @@ class EvaluationService:
             )
 
         all_findings: list[PolicyFinding] = list(det_result.findings) + list(ctx_result.findings)
+        for f in all_findings:
+            SAFETY_FINDINGS_TOTAL.labels(
+                severity=f.severity.value,
+                evaluation_method=f.evaluation_method,
+            ).inc()
 
         coverage, processing_status, outcome = self._combine_outcomes(
             det_processing_status=det_result.processing_status,

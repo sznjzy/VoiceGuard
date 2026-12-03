@@ -13,6 +13,7 @@ from app.api.routes.metrics import router as metrics_router
 from app.core.config import Settings, get_settings
 from app.core.errors import ErrorResponse, PayloadTooLargeError, register_exception_handlers
 from app.core.logging import configure_logging, correlation_id_ctx
+from app.core.metrics import CALLS_REJECTED_TOTAL, HTTP_REQUESTS_TOTAL
 from app.db.session import init_db
 
 
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None, redis_client: Redis | None = No
             if content_length is not None:
                 try:
                     if int(content_length) > cfg.max_payload_bytes:
+                        CALLS_REJECTED_TOTAL.labels(reason="payload_too_large").inc()
                         err = PayloadTooLargeError(cfg.max_payload_bytes)
                         return JSONResponse(
                             status_code=err.status_code,
@@ -70,6 +72,7 @@ def create_app(settings: Settings | None = None, redis_client: Redis | None = No
             if request.method in {"POST", "PUT", "PATCH"}:
                 body = await request.body()
                 if len(body) > cfg.max_payload_bytes:
+                    CALLS_REJECTED_TOTAL.labels(reason="payload_too_large").inc()
                     err = PayloadTooLargeError(cfg.max_payload_bytes)
                     return JSONResponse(
                         status_code=err.status_code,
@@ -82,6 +85,13 @@ def create_app(settings: Settings | None = None, redis_client: Redis | None = No
                     )
 
             response = await call_next(request)
+            route = request.scope.get("route")
+            path_template = getattr(route, "path", request.url.path)
+            HTTP_REQUESTS_TOTAL.labels(
+                method=request.method,
+                path_template=path_template,
+                status_code=str(response.status_code),
+            ).inc()
             response.headers["X-Correlation-ID"] = cid
             return response
         finally:
