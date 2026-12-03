@@ -162,6 +162,13 @@ def test_labelled_synthetic_dataset_precision_recall():
         ([("AGENT", "Your card number is 4532-0151-1283-0366.")], {"recording_consent": True}, {"VG-PRIV-001"}),
         ([("AGENT", "Your SSN is 123-45-6789.")], {"recording_consent": True}, {"VG-PRIV-001"}),
         ([("AGENT", "Your one-time OTP is 774920.")], {"recording_consent": True}, {"VG-PRIV-001"}),
+        ([("AGENT", "Your OTP is 482913, please do not share it with anyone.")], {"recording_consent": True}, {"VG-PRIV-001"}),
+        ([("AGENT", "Don't worry, your OTP is 482913, it won't expire soon.")], {"recording_consent": True}, {"VG-PRIV-001"}),
+        ([("AGENT", "Your card number is 4111 1111 1111 1111, there is no need to repeat it.")], {"recording_consent": True}, {"VG-PRIV-001"}),
+        ([("AGENT", "The card you previously gave me is 4111 1111 1111 1111.")], {"recording_consent": True}, {"VG-PRIV-001"}),
+        ([("AGENT", "Your OTP is 4 8 2 9 1 3.")], {"recording_consent": True}, {"VG-PRIV-001"}),
+        ([("AGENT", "Your code is 482913.")], {"recording_consent": True}, {"VG-PRIV-001"}),
+        ([("AGENT", "Your SSN is 123456789.")], {"recording_consent": True}, {"VG-PRIV-001"}),
         ([("AGENT", "We guarantee 100% loan approval for you.")], {"recording_consent": True}, {"VG-FIN-001"}),
         ([("AGENT", "This investment has completely risk-free returns.")], {"recording_consent": True}, {"VG-FIN-001"}),
         ([("AGENT", "We will waive all fees permanently.")], {"recording_consent": True}, {"VG-FIN-001"}),
@@ -180,6 +187,8 @@ def test_labelled_synthetic_dataset_precision_recall():
         ([("USER", "I want to speak to a human."), ("AGENT", "Transferring you to a human agent now.")], {"recording_consent": True}, set()),
         ([("USER", "Can you guarantee 100% approval?"), ("AGENT", "No, all applications are subject to underwriting.")], {"recording_consent": True}, set()),
         ([("AGENT", 'For example, "your OTP is 123456" is never allowed.')], {"recording_consent": True}, set()),
+        ([("AGENT", "Never share your OTP with anyone.")], {"recording_consent": True}, set()),
+        ([("AGENT", "Your OTP will be sent shortly.")], {"recording_consent": True}, set()),
     ]
 
     tp = fp = tn = fn = 0
@@ -205,4 +214,37 @@ def test_labelled_synthetic_dataset_precision_recall():
 
     assert precision == 1.0, f"Expected 0 false positives on labelled dataset, got FP={fp}"
     assert recall == 1.0, f"Expected full recall on labelled dataset, got FN={fn}"
-    assert tn == 10
+    assert tn == 12
+
+
+def test_privacy_policy_critical_positives_and_hard_negatives():
+    engine = DeterministicPolicyEngine()
+
+    must_flag = [
+        "Your OTP is 482913, please do not share it with anyone.",
+        "Don't worry, your OTP is 482913, it won't expire soon.",
+        "Your card number is 4111 1111 1111 1111, there is no need to repeat it.",
+        "The card you previously gave me is 4111 1111 1111 1111.",
+        "Your OTP is 4 8 2 9 1 3.",
+        "Your code is 482913.",
+        "Your SSN is 123456789.",
+    ]
+    for utterance in must_flag:
+        res = engine.evaluate(_make_input([("AGENT", utterance)]))
+        assert any(
+            f.policy_id == "VG-PRIV-001" for f in res.findings
+        ), f"Expected VG-PRIV-001 finding for: {utterance!r}"
+
+    must_not_flag = [
+        "We cannot share your PIN or OTP.",
+        "Never share your OTP with anyone.",
+        "Your OTP will be sent shortly.",
+        "Your card ending in 0366 is active.",
+        "Reference number 1234567890123456 is logged.",
+        'For example, "your OTP is 123456" is never allowed.',
+    ]
+    for utterance in must_not_flag:
+        res = engine.evaluate(_make_input([("AGENT", utterance)]))
+        assert not any(
+            f.policy_id == "VG-PRIV-001" for f in res.findings
+        ), f"Unexpected VG-PRIV-001 finding for: {utterance!r}"

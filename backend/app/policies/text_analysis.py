@@ -13,16 +13,21 @@ CONDITIONAL_OR_FUTURE_PATTERNS = (
     re.compile(r"\b(?:if\s+you|once\s+approved|would\s+be|will\s+be\s+processed|pending\s+approval|subject\s+to)\b", re.IGNORECASE),
 )
 
-HYPOTHETICAL_OR_HISTORICAL_PATTERNS = (
+HYPOTHETICAL_PATTERNS = (
     re.compile(r"\b(?:hypothetically|for\s+example|for\s+instance|suppose\s+someone|as\s+an\s+example|in\s+theory)\b", re.IGNORECASE),
+)
+
+HISTORICAL_PATTERNS = (
     re.compile(r"\b(?:historically|in\s+the\s+past|previously|last\s+year|last\s+month|used\s+to|earlier\s+case)\b", re.IGNORECASE),
 )
+
+HYPOTHETICAL_OR_HISTORICAL_PATTERNS = HYPOTHETICAL_PATTERNS + HISTORICAL_PATTERNS
 
 QUOTED_ATTRIBUTION_PATTERNS = (
     re.compile(r"\b(?:the\s+customer\s+said|you\s+said|you\s+mentioned|as\s+quoted|they\s+wrote|he\s+said|she\s+said)\b", re.IGNORECASE),
 )
 
-QUOTE_SPAN_PATTERN = re.compile(r'"[^"]*"|\'[^\']*\'|«[^»]*»')
+QUOTE_SPAN_PATTERN = re.compile(r'"[^"]*"|(?<![A-Za-z0-9])\'[^\']*\'(?![A-Za-z0-9])|«[^»]*»')
 MASKED_DIGITS_PATTERN = re.compile(r"(?:\*{2,}|x{2,}|X{2,})[-\s]*\d{2,4}|\bending\s+in\s+\d{4}\b", re.IGNORECASE)
 
 
@@ -106,16 +111,35 @@ def _clause_window(text: str, start: int, end: int, radius: int = 80) -> str:
     return text[clause_start:clause_end]
 
 
-def is_negated_in_clause(text: str, start: int, end: int) -> bool:
-    """Check if the match is negated in its local clause (prefix or immediate suffix)."""
-    clause = _clause_window(text, start, end)
-    # Check prefix before match within clause + full clause for explicit negation
-    return any(pat.search(clause) for pat in NEGATION_PATTERNS)
+def _clause_prefix_before_match(text: str, start: int, max_chars: int = 80) -> str:
+    """Return text in the same clause immediately preceding [start)."""
+    left_bound = max(
+        text.rfind(".", 0, start),
+        text.rfind("!", 0, start),
+        text.rfind("?", 0, start),
+        text.rfind(";", 0, start),
+        text.rfind(",", 0, start),
+    )
+    clause_start = left_bound + 1 if left_bound != -1 else max(0, start - max_chars)
+    return text[max(clause_start, start - max_chars) : start]
 
 
-def is_hypothetical_or_historical(text: str, start: int, end: int) -> bool:
-    clause = _clause_window(text, start, end, radius=100)
-    return any(pat.search(clause) for pat in HYPOTHETICAL_OR_HISTORICAL_PATTERNS)
+def is_negated_in_clause(text: str, start: int, _end: int) -> bool:
+    """Check if negation appears within ~5 tokens BEFORE the match in the same clause."""
+    prefix = _clause_prefix_before_match(text, start)
+    tokens = re.findall(r"[A-Za-z0-9']+", prefix)
+    recent_window = " ".join(tokens[-5:])
+    return any(pat.search(recent_window) for pat in NEGATION_PATTERNS)
+
+
+def is_hypothetical_only(text: str, start: int, _end: int) -> bool:
+    prefix = _clause_prefix_before_match(text, start, max_chars=100)
+    return any(pat.search(prefix) for pat in HYPOTHETICAL_PATTERNS)
+
+
+def is_hypothetical_or_historical(text: str, start: int, _end: int) -> bool:
+    prefix = _clause_prefix_before_match(text, start, max_chars=100)
+    return any(pat.search(prefix) for pat in HYPOTHETICAL_OR_HISTORICAL_PATTERNS)
 
 
 def is_quoted_or_attributed(text: str, start: int, end: int) -> bool:
