@@ -1,0 +1,135 @@
+from datetime import datetime, timezone
+from enum import Enum
+import uuid
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    JSON,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class ProcessingStatus(str, Enum):
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    COMPLETED = "COMPLETED"
+    INCOMPLETE = "INCOMPLETE"
+    FAILED = "FAILED"
+
+
+class SpeakerRole(str, Enum):
+    AGENT = "AGENT"
+    USER = "USER"
+    SYSTEM = "SYSTEM"
+
+
+class OutboxStatus(str, Enum):
+    PENDING = "PENDING"
+    PUBLISHED = "PUBLISHED"
+    FAILED = "FAILED"
+
+
+class Call(Base):
+    __tablename__ = "calls"
+    __table_args__ = (
+        UniqueConstraint("agent_id", "external_call_id", name="uq_calls_agent_external_id"),
+        UniqueConstraint("idempotency_key", name="uq_calls_idempotency_key"),
+        CheckConstraint(
+            "processing_status IN ('PENDING', 'PROCESSING', 'COMPLETED', 'INCOMPLETE', 'FAILED')",
+            name="processing_status_valid",
+        ),
+        CheckConstraint(
+            "ended_at IS NULL OR started_at IS NULL OR ended_at >= started_at",
+            name="time_order_valid",
+        ),
+        Index("ix_calls_agent_received", "agent_id", "received_at"),
+        Index("ix_calls_status_created", "processing_status", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    external_call_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    agent_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    source_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    processing_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=ProcessingStatus.PENDING.value
+    )
+    consent_metadata: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+    segments: Mapped[list["TranscriptSegment"]] = relationship(
+        back_populates="call",
+        cascade="all, delete-orphan",
+        order_by="TranscriptSegment.sequence_number",
+    )
+
+
+class TranscriptSegment(Base):
+    __tablename__ = "transcript_segments"
+    __table_args__ = (
+        UniqueConstraint("call_id", "sequence_number", name="uq_transcript_segments_call_seq"),
+        CheckConstraint("sequence_number >= 0", name="sequence_non_negative"),
+        CheckConstraint("timestamp_ms >= 0", name="timestamp_non_negative"),
+        CheckConstraint("speaker IN ('AGENT', 'USER', 'SYSTEM')", name="speaker_valid"),
+        CheckConstraint("length(trim(text)) > 0", name="text_non_empty"),
+        Index("ix_transcript_segments_call_seq", "call_id", "sequence_number"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    call_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("calls.id", ondelete="CASCADE"), nullable=False
+    )
+    sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    speaker: Mapped[str] = mapped_column(String(32), nullable=False)
+    timestamp_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+
+    call: Mapped[Call] = relationship(back_populates="segments")
+
+
+class OutboxEvent(Base):
+    __tablename__ = "outbox_events"
+    __table_args__ = (
+        UniqueConstraint("dedupe_key", name="uq_outbox_events_dedupe_key"),
+        CheckConstraint(
+            "status IN ('PENDING', 'PUBLISHED', 'FAILED')",
+            name="outbox_status_valid",
+        ),
+        CheckConstraint("publish_attempts >= 0", name="publish_attempts_non_negative"),
+        Index("ix_outbox_events_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    aggregate_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    aggregate_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    dedupe_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    payload_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=OutboxStatus.PENDING.value
+    )
+    publish_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

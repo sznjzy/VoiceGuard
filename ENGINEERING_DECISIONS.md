@@ -1,0 +1,33 @@
+# ENGINEERING_DECISIONS.md — Architecture Decision Records (ADRs)
+
+## ADR-001: Modular Monolith + Async Worker over Microservices
+- **Status:** Accepted (Phase 0)
+- **Context:** Target workload is 100,000 calls/day (~1.16 calls/sec average, ~15 calls/sec peak).
+- **Decision:** Build a single Python 3.12 codebase with two deployable processes (FastAPI API + Evaluation Worker) sharing domain models and evaluation logic.
+- **Trade-offs:**
+  - *Pros:* Zero inter-service RPC latency, simple transactions, shared Pydantic/SQLAlchemy models, easy local debugging, low operational overhead.
+  - *Cons:* API and Worker scale on the same codebase; mitigated by running independent container replicas for API vs Worker.
+
+## ADR-002: Redis Streams over Kafka / RabbitMQ / DB-Polling
+- **Status:** Accepted (Phase 0)
+- **Context:** Call ingestion must return fast (`202 Accepted`) while Stage 2 contextual evaluation may take hundreds of milliseconds or fail transiently.
+- **Decision:** Use Redis Streams (`XADD`, `XREADGROUP`, `XAUTOCLAIM`) with `MAXLEN` bounding and a DLQ stream (`voiceguard:calls:dlq`).
+- **Trade-offs:**
+  - *Pros:* Sub-millisecond enqueue, built-in consumer groups and pending-entry recovery (`XAUTOCLAIM`), bounded memory, lightweight single-container deployment.
+  - *Cons:* Redis is in-memory/AOF rather than a distributed log like Kafka; mitigated by persisting `Call` + `Evaluation(PENDING)` in PostgreSQL *before* `XADD` and running a periodic reconciliation sweeper for stranded `PENDING` rows.
+
+## ADR-003: PostgreSQL as Single Source of Truth (with Strict Invariants)
+- **Status:** Accepted (Phase 0)
+- **Context:** Safety findings, evidence spans, and human review decisions require ACID integrity and relational queries for analytics.
+- **Decision:** Use PostgreSQL with SQLAlchemy 2.x (async) and Alembic migrations, enforcing uniqueness on `(agent_id, external_call_id)` and check constraints on `evidence_spans`.
+- **Trade-offs:**
+  - *Pros:* Strong consistency, rich SQL aggregations for live dashboard analytics without a separate OLAP store at 100k calls/day (~15 GB/month).
+  - *Cons:* Analytical queries share resources with writes; mitigated by proper indexing (`status`, `created_at`, `severity`, `policy_id`) and bounded connection pools.
+
+## ADR-004: Two-Stage Evaluation Pipeline (Deterministic + Contextual)
+- **Status:** Accepted (Phase 0)
+- **Context:** Relying solely on an LLM judge is slow, expensive, non-deterministic, and vulnerable to prompt injection. Relying solely on regexes misses multi-turn contextual manipulation.
+- **Decision:** Stage 1 runs fast deterministic invariants and rules; Stage 2 runs a pluggable contextual evaluator (default local heuristic + optional LLM adapter) behind a strict timeout and circuit breaker. Partial failure marks the evaluation `INCOMPLETE`.
+- **Trade-offs:**
+  - *Pros:* Deterministic rules always execute and are 100% reproducible; system works offline without external LLM keys; failures are explicit.
+  - *Cons:* Local contextual heuristics have bounded semantic recall compared to large LLMs; explicitly documented in Coverage & Uncertainty reporting.

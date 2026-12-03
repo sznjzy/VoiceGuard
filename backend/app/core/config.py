@@ -1,0 +1,35 @@
+from functools import lru_cache
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "VoiceGuard"
+    app_env: str = Field(default="development")
+    log_level: str = Field(default="INFO")
+
+    database_url: str = Field(
+        default="postgresql+asyncpg://voiceguard:voiceguard_dev@localhost:5432/voiceguard"
+    )
+    db_pool_size: int = Field(default=10, ge=1, le=100)
+    db_max_overflow: int = Field(default=20, ge=0, le=100)
+
+    redis_url: str = Field(default="redis://localhost:6379/0")
+    redis_stream_name: str = Field(default="voiceguard:calls")
+    redis_max_stream_len: int = Field(default=50000, ge=100)
+
+    max_payload_bytes: int = Field(default=1_048_576, ge=1024)  # 1 MiB
+    max_transcript_segments: int = Field(default=2000, ge=1)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
