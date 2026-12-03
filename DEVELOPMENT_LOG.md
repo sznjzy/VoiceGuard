@@ -48,3 +48,12 @@
 - Exposed `GET /api/v1/calls`, `GET /api/v1/calls/{call_id}`, `GET /api/v1/calls/{call_id}/findings`, `GET /api/v1/calls/{call_id}/evaluations`, `GET /api/v1/findings`, `GET /api/v1/reviews/pending`, `POST /api/v1/calls/{call_id}/reviews`, and `GET /api/v1/statistics`.
 - Documented API contracts in `API_CONTRACTS.md`.
 - Ran full `pytest -v` in `backend/`: **59 passed in 11.55s**.
+
+## 2026-12-03 — Phase 6: VoiceGuard Frontend & Operations Dashboard
+- Built React 18 + TypeScript + Vite operations dashboard (`frontend/`) with dark enterprise design system (`tokens.css`, `app.css`), typed API client (`frontend/src/api/client.ts`), and Prometheus `/metrics` parser (`frontend/src/api/metricsParser.ts`).
+- Implemented all 4 required operational views:
+  - `OverviewPage`: live KPIs, daily call processing trend SVG chart, policy violation distribution, queue health/latency from `/metrics`, and explicit Coverage & Uncertainty posture.
+  - `ViolationsPage`: policy-wise violations, severity distribution, human review outcome counts, and live pending review queue.
+  - `CallsPage` & `CallDetailPage`: search/filter/pagination, chronological `TranscriptViewer` with safe inline evidence-span `<mark>` highlighting, `FindingsPanel`, append-only review history, and optimistic-version `ReviewForm`.
+  - `SystemHealthPage`: live `/health/ready` dependency status, `/metrics` queue/worker/error-rate telemetry, and explicit `"Not instrumented"` indicators for API HTTP throughput & dedicated LLM latency histogram.
+- Ran `npm test` (Vitest + RTL): **3 passed**; ran `npm run build` (`tsc --noEmit && vite build`): **succeeded in 1.00s**.
