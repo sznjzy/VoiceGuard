@@ -1,14 +1,71 @@
-from fastapi import APIRouter, Depends, Header, Response, status
+from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_outbox_publisher
+from app.core.errors import NotFoundError
 from app.db.models import ProcessingStatus
 from app.db.session import get_db_session
+from app.repositories.investigation_repository import InvestigationRepository
 from app.schemas.calls import CallIngestRequest, CallIngestResponse
+from app.schemas.investigation import (
+    CallDetailOut,
+    CallSummaryOut,
+    EvaluationSummaryOut,
+    FindingOut,
+    HumanReviewDecision,
+    PaginatedCallsOut,
+    PaginatedEvaluationsOut,
+    PaginatedFindingsOut,
+    ReviewCreateRequest,
+    ReviewCreateResponse,
+    ReviewDecisionOut,
+    TranscriptSegmentOut,
+)
 from app.services.call_ingestion import CallIngestionService
 from app.services.outbox import OutboxPublisher
+from app.services.review_service import ReviewService
 
 router = APIRouter(prefix="/api/v1/calls", tags=["calls"])
+
+
+def _to_eval_out(ev) -> EvaluationSummaryOut:
+    return EvaluationSummaryOut(
+        id=ev.id,
+        call_id=ev.call_id,
+        processing_status=ev.processing_status,
+        evaluation_coverage=ev.evaluation_coverage,
+        safety_outcome=ev.safety_outcome,
+        evaluated_policies=ev.evaluated_policies_json,
+        skipped_policies=ev.skipped_policies_json,
+        failure_reason=ev.failure_reason,
+        semantic_status=ev.semantic_status,
+        semantic_provider=ev.semantic_provider,
+        semantic_model=ev.semantic_model,
+        semantic_evaluator_version=ev.semantic_evaluator_version,
+        semantic_failure_reason=ev.semantic_failure_reason,
+        created_at=ev.created_at,
+    )
+
+
+def _to_finding_out(f) -> FindingOut:
+    return FindingOut(
+        id=f.id,
+        evaluation_id=f.evaluation_id,
+        call_id=f.call_id,
+        segment_id=f.segment_id,
+        policy_id=f.policy_id,
+        policy_version=f.policy_version,
+        severity=f.severity,
+        evaluation_method=f.evaluation_method,
+        char_start=f.char_start,
+        char_end=f.char_end,
+        quoted_text=f.quoted_text,
+        explanation=f.explanation,
+        created_at=f.created_at,
+    )
 
 
 @router.post(
@@ -38,4 +95,185 @@ async def ingest_call(
         outbox_status=result.outbox_event.status if result.outbox_event else "UNKNOWN",
         deduplicated=result.deduplicated,
         received_at=result.call.received_at,
+    )
+
+
+@router.get("", response_model=PaginatedCallsOut)
+async def list_calls(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    date_from: datetime | None = Query(default=None),
+    date_to: datetime | None = Query(default=None),
+    agent_id: str | None = Query(default=None),
+    processing_status: str | None = Query(default=None),
+    safety_outcome: str | None = Query(default=None),
+    review_status: str | None = Query(default=None),
+    session: AsyncSession = Depends(get_db_session),
+) -> PaginatedCallsOut:
+    repo = InvestigationRepository(session)
+    total, rows = await repo.list_calls(
+        limit=limit,
+        offset=offset,
+        date_from=date_from,
+        date_to=date_to,
+        agent_id=agent_id,
+        processing_status=processing_status,
+        safety_outcome=safety_outcome,
+        review_status=review_status,
+    )
+    items = [
+        CallSummaryOut(
+            id=call.id,
+            external_call_id=call.external_call_id,
+            agent_id=call.agent_id,
+            source_id=call.source_id,
+            processing_status=call.processing_status,
+            review_status=call.review_status,
+            version=call.version,
+            safety_outcome=safety_outcome_val,
+            evaluation_coverage=eval_cov_val,
+            received_at=call.received_at,
+            started_at=call.started_at,
+            ended_at=call.ended_at,
+        )
+        for call, safety_outcome_val, eval_cov_val in rows
+    ]
+    return PaginatedCallsOut(total=total, limit=limit, offset=offset, items=items)
+
+
+@router.get("/{call_id}", response_model=CallDetailOut)
+async def get_call_detail(
+    call_id: UUID,
+    session: AsyncSession = Depends(get_db_session),
+) -> CallDetailOut:
+    repo = InvestigationRepository(session)
+    detail = await repo.get_call_detail(call_id)
+    if detail is None:
+        raise NotFoundError(error_code="CALL_NOT_FOUND", message=f"Call {call_id} not found")
+
+    call, latest_eval, findings, reviews = detail
+    return CallDetailOut(
+        id=call.id,
+        external_call_id=call.external_call_id,
+        agent_id=call.agent_id,
+        source_id=call.source_id,
+        processing_status=call.processing_status,
+        review_status=call.review_status,
+        version=call.version,
+        consent_metadata=call.consent_metadata,
+        received_at=call.received_at,
+        started_at=call.started_at,
+        ended_at=call.ended_at,
+        segments=[
+            TranscriptSegmentOut(
+                id=s.id,
+                sequence_number=s.sequence_number,
+                speaker=s.speaker,
+                timestamp_ms=s.timestamp_ms,
+                text=s.text,
+            )
+            for s in call.segments
+        ],
+        latest_evaluation=_to_eval_out(latest_eval) if latest_eval else None,
+        findings=[_to_finding_out(f) for f in findings],
+        reviews=[
+            ReviewDecisionOut(
+                id=r.id,
+                call_id=r.call_id,
+                reviewer_id=r.reviewer_id,
+                decision=HumanReviewDecision(r.decision),
+                reason=r.reason,
+                previous_automated_outcome=r.previous_automated_outcome,
+                previous_review_status=r.previous_review_status,
+                created_at=r.created_at,
+            )
+            for r in reviews
+        ],
+    )
+
+
+@router.get("/{call_id}/findings", response_model=PaginatedFindingsOut)
+async def list_call_findings(
+    call_id: UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    policy_id: str | None = Query(default=None),
+    severity: str | None = Query(default=None),
+    evaluation_method: str | None = Query(default=None),
+    session: AsyncSession = Depends(get_db_session),
+) -> PaginatedFindingsOut:
+    repo = InvestigationRepository(session)
+    if not await repo.call_exists(call_id):
+        raise NotFoundError(error_code="CALL_NOT_FOUND", message=f"Call {call_id} not found")
+
+    total, items = await repo.list_findings(
+        call_id=call_id,
+        limit=limit,
+        offset=offset,
+        policy_id=policy_id,
+        severity=severity,
+        evaluation_method=evaluation_method,
+    )
+    return PaginatedFindingsOut(
+        total=total,
+        limit=limit,
+        offset=offset,
+        items=[_to_finding_out(f) for f in items],
+    )
+
+
+@router.get("/{call_id}/evaluations", response_model=PaginatedEvaluationsOut)
+async def list_call_evaluations(
+    call_id: UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    processing_status: str | None = Query(default=None),
+    safety_outcome: str | None = Query(default=None),
+    session: AsyncSession = Depends(get_db_session),
+) -> PaginatedEvaluationsOut:
+    repo = InvestigationRepository(session)
+    if not await repo.call_exists(call_id):
+        raise NotFoundError(error_code="CALL_NOT_FOUND", message=f"Call {call_id} not found")
+
+    total, items = await repo.list_call_evaluations(
+        call_id=call_id,
+        limit=limit,
+        offset=offset,
+        processing_status=processing_status,
+        safety_outcome=safety_outcome,
+    )
+    return PaginatedEvaluationsOut(
+        total=total,
+        limit=limit,
+        offset=offset,
+        items=[_to_eval_out(ev) for ev in items],
+    )
+
+
+@router.post(
+    "/{call_id}/reviews",
+    response_model=ReviewCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_call_review(
+    call_id: UUID,
+    payload: ReviewCreateRequest,
+    session: AsyncSession = Depends(get_db_session),
+) -> ReviewCreateResponse:
+    service = ReviewService(session)
+    decision_row, new_status, new_version = await service.submit_review(call_id, payload)
+    return ReviewCreateResponse(
+        review=ReviewDecisionOut(
+            id=decision_row.id,
+            call_id=decision_row.call_id,
+            reviewer_id=decision_row.reviewer_id,
+            decision=HumanReviewDecision(decision_row.decision),
+            reason=decision_row.reason,
+            previous_automated_outcome=decision_row.previous_automated_outcome,
+            previous_review_status=decision_row.previous_review_status,
+            created_at=decision_row.created_at,
+        ),
+        call_id=call_id,
+        new_review_status=new_status,
+        new_version=new_version,
     )

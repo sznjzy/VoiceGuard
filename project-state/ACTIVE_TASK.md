@@ -1,5 +1,5 @@
 # ACTIVE_TASK.md
 
-- **Task:** Phase 4 — Contextual AI Evaluation
-- **Status:** Complete (all 53 tests passing, checkpoint commit created).
-- **Next Action:** Awaiting user approval to begin Phase 5 (Human Review Workbench API, Live Analytics API, and React + TypeScript + Vite Dashboard).
+- **Task:** Phase 5 — Audit Investigation and Human Review APIs
+- **Status:** Complete (all 59 tests passing, checkpoint commit created).
+- **Next Action:** Awaiting user approval to begin frontend / containerization & benchmarking phase.

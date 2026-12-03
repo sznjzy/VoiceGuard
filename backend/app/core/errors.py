@@ -50,6 +50,24 @@ class PayloadTooLargeError(VoiceGuardError):
         )
 
 
+class NotFoundError(VoiceGuardError):
+    def __init__(self, error_code: str = "NOT_FOUND", message: str = "Resource not found") -> None:
+        super().__init__(
+            error_code=error_code,
+            message=message,
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+
+class ReviewConflictError(VoiceGuardError):
+    def __init__(self, message: str = "Concurrent review conflict detected") -> None:
+        super().__init__(
+            error_code="REVIEW_CONFLICT",
+            message=message,
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(VoiceGuardError)
     async def handle_domain_error(_: Request, exc: VoiceGuardError) -> JSONResponse:

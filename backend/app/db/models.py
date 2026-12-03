@@ -43,6 +43,14 @@ class OutboxStatus(str, Enum):
     FAILED = "FAILED"
 
 
+class ReviewStatus(str, Enum):
+    UNREVIEWED = "UNREVIEWED"
+    CONFIRMED_VIOLATION = "CONFIRMED_VIOLATION"
+    FALSE_POSITIVE = "FALSE_POSITIVE"
+    ESCALATED = "ESCALATED"
+    REVIEW_REQUIRED = "REVIEW_REQUIRED"
+
+
 class Call(Base):
     __tablename__ = "calls"
     __table_args__ = (
@@ -56,8 +64,14 @@ class Call(Base):
             "ended_at IS NULL OR started_at IS NULL OR ended_at >= started_at",
             name="time_order_valid",
         ),
+        CheckConstraint(
+            "review_status IN ('UNREVIEWED', 'CONFIRMED_VIOLATION', 'FALSE_POSITIVE', 'ESCALATED', 'REVIEW_REQUIRED')",
+            name="review_status_valid",
+        ),
+        CheckConstraint("version >= 1", name="version_positive"),
         Index("ix_calls_agent_received", "agent_id", "received_at"),
         Index("ix_calls_status_created", "processing_status", "created_at"),
+        Index("ix_calls_review_status_received", "review_status", "received_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -72,6 +86,10 @@ class Call(Base):
     processing_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default=ProcessingStatus.PENDING.value
     )
+    review_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=ReviewStatus.UNREVIEWED.value
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     consent_metadata: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(
@@ -272,3 +290,30 @@ class SafetyFinding(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     evaluation: Mapped[CallEvaluation] = relationship(back_populates="findings")
+
+
+class ReviewDecision(Base):
+    """Append-only human review decision history for a call."""
+
+    __tablename__ = "review_decisions"
+    __table_args__ = (
+        CheckConstraint(
+            "decision IN ('CONFIRMED_VIOLATION', 'FALSE_POSITIVE', 'ESCALATED', 'REVIEW_REQUIRED')",
+            name="review_decision_valid",
+        ),
+        CheckConstraint("length(trim(reviewer_id)) > 0", name="reviewer_id_non_empty"),
+        CheckConstraint("length(trim(reason)) > 0", name="review_reason_non_empty"),
+        Index("ix_review_decisions_call_created", "call_id", "created_at"),
+        Index("ix_review_decisions_decision_created", "decision", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    call_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("calls.id", ondelete="CASCADE"), nullable=False
+    )
+    reviewer_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    previous_automated_outcome: Mapped[str] = mapped_column(String(32), nullable=False)
+    previous_review_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)

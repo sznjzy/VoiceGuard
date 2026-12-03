@@ -8,6 +8,7 @@ from redis.asyncio import Redis
 
 from app.api.routes.calls import router as calls_router
 from app.api.routes.health import router as health_router
+from app.api.routes.investigation import router as investigation_router
 from app.api.routes.metrics import router as metrics_router
 from app.core.config import Settings, get_settings
 from app.core.errors import ErrorResponse, PayloadTooLargeError, register_exception_handlers
@@ -89,6 +90,7 @@ def create_app(settings: Settings | None = None, redis_client: Redis | None = No
     app.include_router(health_router)
     app.include_router(metrics_router)
     app.include_router(calls_router)
+    app.include_router(investigation_router)
     return app
 
 

@@ -40,3 +40,11 @@
 - Integrated Stage 2 contextual evaluation into `EvaluationService` (`backend/app/services/evaluation_service.py`) preserving Stage 1 findings on failure and enforcing `PARTIAL` / `REVIEW_REQUIRED` / `FLAGGED` invariants.
 - Documented methodology, safety boundaries, and synthetic dataset results in `CONTEXTUAL_EVALUATION.md`.
 - Ran full `pytest -v` in `backend/`: **53 passed in 8.99s**.
+
+## 2026-12-03 — Phase 5: Audit Investigation & Human Review APIs
+- Added `ReviewDecision` append-only table and `calls.review_status` + `calls.version` columns via Alembic migration `0005_human_review_tables`.
+- Implemented `InvestigationRepository` (`backend/app/repositories/investigation_repository.py`) with bounded pagination, multi-filter queries, live SQL statistics, and zero N+1 query patterns.
+- Implemented `ReviewService` (`backend/app/services/review_service.py`) with optimistic version locking (`409 REVIEW_CONFLICT` on concurrent conflicting reviews) and append-only `ReviewDecision` history preserving original automated findings.
+- Exposed `GET /api/v1/calls`, `GET /api/v1/calls/{call_id}`, `GET /api/v1/calls/{call_id}/findings`, `GET /api/v1/calls/{call_id}/evaluations`, `GET /api/v1/findings`, `GET /api/v1/reviews/pending`, `POST /api/v1/calls/{call_id}/reviews`, and `GET /api/v1/statistics`.
+- Documented API contracts in `API_CONTRACTS.md`.
+- Ran full `pytest -v` in `backend/`: **59 passed in 11.55s**.
