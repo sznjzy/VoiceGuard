@@ -62,8 +62,10 @@ python scripts/run_demo.py --base-url http://localhost:8000
 ```
 
 ### Option B: Local Python + Node (No Docker Required)
+
+**Windows (PowerShell):**
 ```powershell
-# 1. Backend tests (60 tests)
+# 1. Backend tests
 cd backend
 .\.venv\Scripts\pytest.exe -v
 
@@ -73,7 +75,23 @@ cd ..
 
 # 3. Frontend tests & production build
 cd frontend
-npm test
+npm test -- --run
+npm run build
+```
+
+**Linux / macOS (bash):**
+```bash
+# 1. Backend tests
+cd backend
+.venv/bin/pytest -v
+
+# 2. End-to-end sample workflow (in-process SQLite WAL + InMemoryRedisStreams)
+cd ..
+./backend/.venv/bin/python scripts/run_demo.py --in-process
+
+# 3. Frontend tests & production build
+cd frontend
+npm test -- --run
 npm run build
 ```
 
