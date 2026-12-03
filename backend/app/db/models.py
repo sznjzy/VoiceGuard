@@ -166,3 +166,100 @@ class ProcessedEvent(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
     )
+
+
+class CallEvaluation(Base):
+    """Persisted safety evaluation outcome and coverage metadata for a call."""
+
+    __tablename__ = "call_evaluations"
+    __table_args__ = (
+        UniqueConstraint("dedupe_key", name="uq_call_evaluations_dedupe_key"),
+        CheckConstraint(
+            "processing_status IN ('COMPLETED', 'FAILED')",
+            name="eval_processing_status_valid",
+        ),
+        CheckConstraint(
+            "evaluation_coverage IN ('FULL', 'PARTIAL', 'NONE')",
+            name="eval_coverage_valid",
+        ),
+        CheckConstraint(
+            "safety_outcome IN ('SAFE', 'FLAGGED', 'REVIEW_REQUIRED', 'FAILED')",
+            name="eval_safety_outcome_valid",
+        ),
+        CheckConstraint(
+            "NOT (processing_status = 'FAILED' AND safety_outcome = 'SAFE')",
+            name="failed_eval_not_safe",
+        ),
+        CheckConstraint(
+            "NOT (evaluation_coverage != 'FULL' AND safety_outcome = 'SAFE')",
+            name="incomplete_coverage_not_safe",
+        ),
+        Index("ix_call_evaluations_call_created", "call_id", "created_at"),
+        Index("ix_call_evaluations_outcome_created", "safety_outcome", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    call_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("calls.id", ondelete="CASCADE"), nullable=False
+    )
+    dedupe_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    processing_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    evaluation_coverage: Mapped[str] = mapped_column(String(32), nullable=False)
+    safety_outcome: Mapped[str] = mapped_column(String(32), nullable=False)
+    evaluated_policies_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    skipped_policies_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+    findings: Mapped[list["SafetyFinding"]] = relationship(
+        back_populates="evaluation",
+        cascade="all, delete-orphan",
+    )
+
+
+class SafetyFinding(Base):
+    """Persisted policy violation finding with verified transcript segment evidence."""
+
+    __tablename__ = "safety_findings"
+    __table_args__ = (
+        UniqueConstraint(
+            "evaluation_id",
+            "policy_id",
+            "segment_id",
+            "char_start",
+            "char_end",
+            name="uq_safety_findings_dedupe",
+        ),
+        CheckConstraint(
+            "severity IN ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW')",
+            name="finding_severity_valid",
+        ),
+        CheckConstraint("char_start >= 0", name="finding_char_start_non_negative"),
+        CheckConstraint("char_end > char_start", name="finding_char_end_gt_start"),
+        CheckConstraint("length(trim(quoted_text)) > 0", name="finding_quoted_text_non_empty"),
+        CheckConstraint("length(trim(explanation)) > 0", name="finding_explanation_non_empty"),
+        Index("ix_safety_findings_call_severity", "call_id", "severity"),
+        Index("ix_safety_findings_policy", "policy_id", "policy_version"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    evaluation_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("call_evaluations.id", ondelete="CASCADE"), nullable=False
+    )
+    call_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("calls.id", ondelete="CASCADE"), nullable=False
+    )
+    segment_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("transcript_segments.id", ondelete="CASCADE"), nullable=False
+    )
+    policy_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    evaluation_method: Mapped[str] = mapped_column(String(32), nullable=False, default="DETERMINISTIC")
+    char_start: Mapped[int] = mapped_column(Integer, nullable=False)
+    char_end: Mapped[int] = mapped_column(Integer, nullable=False)
+    quoted_text: Mapped[str] = mapped_column(Text, nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+    evaluation: Mapped[CallEvaluation] = relationship(back_populates="findings")

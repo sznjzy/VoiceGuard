@@ -23,3 +23,12 @@
 - Implemented `CallStreamWorker` (`backend/app/worker/consumer.py`) and entrypoint (`backend/app/worker/main.py`) with Redis consumer groups, `asyncio.Semaphore` bounded concurrency, `XAUTOCLAIM` crash recovery, DB-backed idempotent processing, poison-message & retry-exhaustion DLQ routing, and graceful shutdown.
 - Implemented `InMemoryRedisStreams` simulator (`backend/tests/redis_sim.py`) and 12 new reliability tests covering all Phase 2 failure scenarios.
 - Ran full `pytest -v` in `backend/`: **30 passed in 5.79s** (isolated file-based SQLite `aiosqlite` + `InMemoryRedisStreams`).
+
+## 2026-12-03 — Phase 3: Deterministic Safety Engine & Invariant Verification
+- Built modular deterministic policy framework (`backend/app/policies/`) completely independent of FastAPI routes and Redis workers.
+- Implemented offset-preserving unicode/zero-width normalization, Luhn check, and negation/quote/hypothetical/historical/conditional context guards (`backend/app/policies/text_analysis.py`).
+- Implemented 5 versioned policies (`VG-PRIV-001`, `VG-FIN-001`, `VG-CONSENT-001`, `VG-TX-001`, `VG-ESC-001`) documented in `POLICY_CATALOG.md`.
+- Added `CallEvaluation` and `SafetyFinding` models + Alembic migration `0003_safety_evaluations_and_findings` with DB-level constraints preventing `FAILED` or `PARTIAL`/`NONE` coverage evaluations from being marked `SAFE`.
+- Implemented `EvaluationService` (`backend/app/services/evaluation_service.py`) enforcing cross-call, offset-bounds, exact-slice evidence verification, and idempotent persistence.
+- Added 15 new invariant, adversarial, and labelled synthetic dataset tests (`backend/tests/test_policy_engine.py`, `backend/tests/test_policy_adversarial_and_dataset.py`).
+- Ran full `pytest -v` in `backend/`: **45 passed in 7.67s**.

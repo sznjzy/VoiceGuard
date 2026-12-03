@@ -68,9 +68,11 @@ Implemented in Phase 1:
 - `transcript_segments`: `id` (UUID PK), `call_id` (FK -> `calls.id` CASCADE), `sequence_number` (`>= 0`), `speaker` (`AGENT|USER|SYSTEM`), `timestamp_ms` (`>= 0`), `text` (non-empty). Unique constraint on `(call_id, sequence_number)`.
 - `outbox_events`: `id` (UUID PK), `aggregate_type`, `aggregate_id`, `event_type`, `dedupe_key` (unique), `payload_json`, `status` (`PENDING|PUBLISHED|FAILED`), `publish_attempts`, `last_error`, `next_attempt_at`, `locked_until`, `created_at`, `published_at`.
 - `processed_events`: `id` (UUID PK), `dedupe_key` (unique), `call_id` (unique FK -> `calls.id` CASCADE), `status` (`PROCESSING|COMPLETED|FAILED`), `attempt_count`, `worker_id`, `last_error`, `started_at`, `completed_at`, `updated_at`.
+- `call_evaluations`: `id` (UUID PK), `call_id` (FK -> `calls.id` CASCADE), `dedupe_key` (unique), `processing_status` (`COMPLETED|FAILED`), `evaluation_coverage` (`FULL|PARTIAL|NONE`), `safety_outcome` (`SAFE|FLAGGED|REVIEW_REQUIRED|FAILED`), `evaluated_policies_json`, `skipped_policies_json`, `failure_reason`, `created_at`. Enforces DB check constraints preventing `FAILED` or incomplete-coverage evaluations from being marked `SAFE`.
+- `safety_findings`: `id` (UUID PK), `evaluation_id` (FK -> `call_evaluations.id` CASCADE), `call_id` (FK -> `calls.id` CASCADE), `segment_id` (FK -> `transcript_segments.id` CASCADE), `policy_id`, `policy_version`, `severity`, `evaluation_method`, `char_start`, `char_end`, `quoted_text`, `explanation`, `created_at`.
 
-Planned for Phase 3–5:
-- `policies`, `evaluations`, `findings`, `evidence_spans`, `review_decisions`, `audit_events`.
+Planned for Phase 4–5:
+- `review_decisions`, `audit_events`.
 
 ### 2.5 React + TypeScript + Vite Frontend (`frontend/`)
 - **Operational Overview:** Live call volume, evaluation status breakdown (`COMPLETED` / `INCOMPLETE` / `FAILED`), severity distribution, reviewer precision/FP rate, and coverage/uncertainty disclosures.

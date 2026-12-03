@@ -1,11 +1,11 @@
 # CURRENT_STATE.md
 
 - **Project:** VoiceGuard (AI Voice Agent Safety & Invariant Verification Platform)
-- **Current Phase:** Phase 2 Complete — Asynchronous Processing & Distributed Reliability
-- **Repository:** Local Git on `main` (`d:\sanjay\Sanjay\YUBI-project`); no remote configured yet.
+- **Current Phase:** Phase 3 Complete — Deterministic Safety Engine & Invariant Verification
+- **Repository:** Local Git on `main` (`d:\sanjay\Sanjay\YUBI-project`), remote `origin` at `https://github.com/sznjzy/VoiceGuard.git`.
 - **Implemented Features:**
-  - Phase 1 ingestion API (`POST /api/v1/calls`, `/health/live`, `/health/ready`) with DB-backed idempotency & transactional outbox.
-  - Phase 2 `OutboxDispatcher` (lease claiming, exponential backoff, retry preservation) and `CallStreamWorker` (Redis Streams consumer groups, `XAUTOCLAIM`, `processed_events` idempotency, DLQ, graceful shutdown).
-  - Prometheus metrics (`GET /metrics`) with low-cardinality labels.
-  - 30 passing automated tests in `backend/tests/` (including Alembic `0001` & `0002` upgrade/downgrade).
-- **Not Yet Implemented:** Safety policy evaluation engine (Stage 1 deterministic + Stage 2 contextual), LLM integration, human review workbench API, React frontend.
+  - Phase 1: Ingestion API (`POST /api/v1/calls`, `/health/live`, `/health/ready`) with DB-backed idempotency & transactional outbox.
+  - Phase 2: `OutboxDispatcher`, `CallStreamWorker` (`XAUTOCLAIM`, `processed_events`, DLQ, graceful shutdown), Prometheus `/metrics`.
+  - Phase 3: Modular deterministic policy engine (`VG-PRIV-001`, `VG-FIN-001`, `VG-CONSENT-001`, `VG-TX-001`, `VG-ESC-001`), `CallEvaluation` & `SafetyFinding` persistence (migration `0003`), strict evidence/coverage/outcome invariants, and adversarial + synthetic dataset tests.
+  - 45 passing automated tests in `backend/tests/`.
+- **Not Yet Implemented:** Contextual/LLM evaluation (Phase 4), Human Review Workbench API & Analytics API, React frontend, Docker Compose & load benchmarks.
