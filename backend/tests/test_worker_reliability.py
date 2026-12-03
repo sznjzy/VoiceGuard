@@ -451,3 +451,53 @@ async def test_slow_handler_longer_than_old_15s_is_not_reclaimed(
     await t1
     assert invocations == 1
     assert (await redis_sim.xpending(settings.redis_stream_name, settings.redis_consumer_group))["pending"] == 0
+
+
+async def test_dlq_xadd_failure_does_not_lose_dlq_entry(db_session, session_factory):
+    redis_sim = InMemoryRedisStreams()
+    settings = Settings(
+        worker_max_processing_attempts=1,
+        worker_claim_min_idle_ms=100,
+        worker_block_ms=50,
+        contextual_timeout_seconds=0.01,
+        contextual_max_retries=0,
+    )
+    await _ingest_and_dispatch(
+        db_session, session_factory, redis_sim, settings, "ext-dlq-fail-1"
+    )
+
+    async def always_fail(_cid, _sf):
+        raise RuntimeError("Downstream error")
+
+    worker = CallStreamWorker(
+        redis_client=redis_sim,  # type: ignore[arg-type]
+        session_factory=session_factory,
+        settings=settings,
+        consumer_name="worker-dlq-fail",
+        call_handler=always_fail,
+    )
+
+    # Inject single failure on DLQ xadd
+    orig_xadd = redis_sim.xadd
+    dlq_attempts = 0
+
+    async def flaky_xadd(name, fields, maxlen=None, approximate=True):
+        nonlocal dlq_attempts
+        if name == settings.redis_dlq_stream_name:
+            dlq_attempts += 1
+            if dlq_attempts == 1:
+                raise ConnectionError("Transient DLQ XADD failure")
+        return await orig_xadd(name, fields, maxlen=maxlen, approximate=approximate)
+
+    redis_sim.xadd = flaky_xadd  # type: ignore[method-assign]
+
+    # First run: handler fails -> DLQ XADD fails -> message must NOT be acked
+    await worker.run_once()
+    assert (await redis_sim.xpending(settings.redis_stream_name, settings.redis_consumer_group))["pending"] == 1
+    assert await redis_sim.xlen(settings.redis_dlq_stream_name) == 0
+
+    # Second run after idle time: XAUTOCLAIM retries -> DLQ XADD succeeds -> acked
+    redis_sim.advance_time_ms(200)
+    await worker.run_once()
+    assert await redis_sim.xlen(settings.redis_dlq_stream_name) == 1
+    assert (await redis_sim.xpending(settings.redis_stream_name, settings.redis_consumer_group))["pending"] == 0

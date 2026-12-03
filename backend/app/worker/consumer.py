@@ -253,14 +253,28 @@ class CallStreamWorker:
             return
 
         if attempt_count > self.settings.worker_max_processing_attempts:
+            try:
+                await self._send_to_dlq(
+                    message_id,
+                    fields,
+                    reason="RETRY_EXHAUSTED",
+                    error="Max processing attempts exceeded",
+                )
+            except Exception as dlq_exc:
+                logger.error(
+                    "worker_dlq_publish_failed",
+                    extra={
+                        "extra_fields": {
+                            "message_id": message_id,
+                            "call_id": str(call_id),
+                            "error": str(dlq_exc),
+                        }
+                    },
+                )
+                return  # Do NOT mark FAILED or XACK until DLQ XADD succeeds
+
             await self._mark_permanently_failed(
                 dedupe_key, call_id, "Max processing attempts exceeded"
-            )
-            await self._send_to_dlq(
-                message_id,
-                fields,
-                reason="RETRY_EXHAUSTED",
-                error="Max processing attempts exceeded",
             )
             await self._ack(message_id)
             return
@@ -286,10 +300,25 @@ class CallStreamWorker:
                 },
             )
             if attempt_count >= self.settings.worker_max_processing_attempts:
+                try:
+                    await self._send_to_dlq(
+                        message_id, fields, reason="RETRY_EXHAUSTED", error=str(exc)
+                    )
+                except Exception as dlq_exc:
+                    logger.error(
+                        "worker_dlq_publish_failed",
+                        extra={
+                            "extra_fields": {
+                                "message_id": message_id,
+                                "call_id": str(call_id),
+                                "error": str(dlq_exc),
+                            }
+                        },
+                    )
+                    await self._record_processing_error(dedupe_key, str(exc))
+                    return  # Do NOT mark FAILED or XACK until DLQ XADD succeeds
+
                 await self._mark_permanently_failed(dedupe_key, call_id, str(exc))
-                await self._send_to_dlq(
-                    message_id, fields, reason="RETRY_EXHAUSTED", error=str(exc)
-                )
                 await self._ack(message_id)
             else:
                 await self._record_processing_error(dedupe_key, str(exc))
@@ -455,7 +484,6 @@ class CallStreamWorker:
         reason: str,
         error: str,
     ) -> None:
-        DLQ_TOTAL.labels(reason=reason).inc()
         dlq_fields = {
             "original_message_id": message_id,
             "reason": reason,
@@ -468,6 +496,7 @@ class CallStreamWorker:
             maxlen=self.settings.redis_max_stream_len,
             approximate=True,
         )
+        DLQ_TOTAL.labels(reason=reason).inc()
 
     async def _ack(self, message_id: str) -> None:
         try:
