@@ -77,6 +77,30 @@ def _to_finding_out(f) -> FindingOut:
     )
 
 
+async def _get_real_stream_backlog(redis_client, stream_name: str, group_name: str) -> int:
+    """Compute real unprocessed backlog (consumer-group lag + pending) with safe fallbacks."""
+    try:
+        groups = await redis_client.xinfo_groups(stream_name)
+    except Exception:
+        return int(await redis_client.xlen(stream_name))
+
+    target = next((g for g in groups if g.get("name") == group_name), None)
+    if target is None:
+        return int(await redis_client.xlen(stream_name))
+
+    pending = int(target.get("pending") or 0)
+    lag = target.get("lag")
+    if lag is not None:
+        return int(lag) + pending
+
+    # Fallback when Redis reports lag=None (e.g., before first delivery or trimmed entries)
+    stream_len = int(await redis_client.xlen(stream_name))
+    entries_read = target.get("entries-read")
+    if entries_read is not None:
+        return max(0, stream_len - int(entries_read)) + pending
+    return max(stream_len, pending)
+
+
 @router.post(
     "",
     response_model=CallIngestResponse,
@@ -93,10 +117,14 @@ async def ingest_call(
     settings = get_settings()
     if redis_client is not None:
         try:
-            stream_len = await redis_client.xlen(settings.redis_stream_name)
-            if stream_len >= settings.redis_max_stream_len:
+            backlog = await _get_real_stream_backlog(
+                redis_client,
+                settings.redis_stream_name,
+                settings.redis_consumer_group,
+            )
+            if backlog >= settings.redis_backpressure_max_backlog:
                 CALLS_REJECTED_TOTAL.labels(reason="queue_saturated").inc()
-                raise BackpressureError(stream_len, settings.redis_max_stream_len)
+                raise BackpressureError(backlog, settings.redis_backpressure_max_backlog)
         except BackpressureError:
             raise
         except Exception as exc:

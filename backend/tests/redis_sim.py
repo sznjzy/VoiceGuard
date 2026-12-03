@@ -62,6 +62,44 @@ class InMemoryRedisStreams:
             st.entries = st.entries[-maxlen:]
         return msg_id
 
+    async def xdel(self, name: str, *ids: str) -> int:
+        if not self.healthy:
+            raise ConnectionError("Redis unavailable during XDEL")
+        st = self.streams.get(name)
+        if not st:
+            return 0
+        id_set = set(ids)
+        before = len(st.entries)
+        st.entries = [(mid, f) for mid, f in st.entries if mid not in id_set]
+        # Adjust last_index to stay consistent with remaining entries
+        deleted = before - len(st.entries)
+        for grp in st.groups.values():
+            grp["last_index"] = max(0, grp["last_index"] - deleted)
+        return deleted
+
+    async def xinfo_groups(self, name: str) -> list[dict[str, Any]]:
+        if not self.healthy:
+            raise ConnectionError("Redis unavailable during XINFO GROUPS")
+        st = self.streams.get(name)
+        if not st:
+            return []
+        result = []
+        for gname, grp in st.groups.items():
+            lag = max(0, len(st.entries) - grp["last_index"])
+            result.append(
+                {
+                    "name": gname,
+                    "consumers": 1,
+                    "pending": len(grp["pel"]),
+                    "entries-read": grp["last_index"],
+                    "lag": lag,
+                }
+            )
+        return result
+
+    def pipeline(self, transaction: bool = True) -> "_SimPipeline":
+        return _SimPipeline(self)
+
     async def xlen(self, name: str) -> int:
         if not self.healthy:
             raise ConnectionError("Redis unavailable")
@@ -171,3 +209,33 @@ class InMemoryRedisStreams:
                 del pel[mid]
                 acked += 1
         return acked
+
+
+class _SimPipeline:
+    def __init__(self, sim: InMemoryRedisStreams) -> None:
+        self._sim = sim
+        self._ops: list[tuple[str, tuple[Any, ...]]] = []
+
+    async def __aenter__(self) -> "_SimPipeline":
+        return self
+
+    async def __aexit__(self, *_args: Any) -> None:
+        return None
+
+    def xack(self, name: str, groupname: str, *ids: str) -> "_SimPipeline":
+        self._ops.append(("xack", (name, groupname, *ids)))
+        return self
+
+    def xdel(self, name: str, *ids: str) -> "_SimPipeline":
+        self._ops.append(("xdel", (name, *ids)))
+        return self
+
+    async def execute(self) -> list[Any]:
+        results = []
+        for op, args in self._ops:
+            if op == "xack":
+                results.append(await self._sim.xack(*args))
+            elif op == "xdel":
+                results.append(await self._sim.xdel(*args))
+        self._ops.clear()
+        return results

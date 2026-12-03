@@ -471,11 +471,14 @@ class CallStreamWorker:
 
     async def _ack(self, message_id: str) -> None:
         try:
-            await self.redis.xack(
-                self.settings.redis_stream_name,
-                self.settings.redis_consumer_group,
-                message_id,
-            )
+            async with self.redis.pipeline(transaction=True) as pipe:
+                pipe.xack(
+                    self.settings.redis_stream_name,
+                    self.settings.redis_consumer_group,
+                    message_id,
+                )
+                pipe.xdel(self.settings.redis_stream_name, message_id)
+                await pipe.execute()
         except Exception as exc:
             logger.error(
                 "worker_xack_failed",

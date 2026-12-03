@@ -30,6 +30,12 @@ class FakeRedis:
             return self.stream_len_override
         return len(self.stream_entries)
 
+    async def xinfo_groups(self, _name: str) -> list[dict]:
+        if not self.healthy:
+            raise ConnectionError("Redis unavailable")
+        lag = self.stream_len_override if self.stream_len_override is not None else len(self.stream_entries)
+        return [{"name": "voiceguard-evaluators", "pending": 0, "lag": lag}]
+
     async def ping(self) -> bool:
         if not self.healthy:
             raise ConnectionError("Redis unavailable")

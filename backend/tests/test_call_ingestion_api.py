@@ -187,3 +187,64 @@ async def test_queue_saturation_triggers_backpressure_503(client, fake_redis):
     resp = await client.post("/api/v1/calls", json=payload)
     assert resp.status_code == 503
     assert resp.json()["error_code"] == "QUEUE_SATURATED"
+
+
+async def test_backpressure_does_not_trip_when_worker_keeps_up(
+    db_engine, session_factory
+):
+    """Regression test: acked messages must not pin XLEN and trigger permanent 503."""
+    import httpx
+    from app.api.deps import get_outbox_publisher, get_redis_client
+    from app.core.config import Settings
+    from app.db.session import get_db_session
+    from app.main import create_app
+    from app.services.outbox import RedisStreamOutboxPublisher
+    from app.worker.consumer import CallStreamWorker
+    from tests.redis_sim import InMemoryRedisStreams
+
+    redis_sim = InMemoryRedisStreams()
+    # Set small backpressure threshold (5) and loose safety cap (100 >= 10x)
+    settings = Settings(
+        database_url="sqlite+aiosqlite:///unused.db",
+        redis_backpressure_max_backlog=5,
+        redis_max_stream_len=100,
+        worker_block_ms=50,
+    )
+    from app.api.routes import calls as calls_route
+    orig_get_settings = calls_route.get_settings
+    calls_route.get_settings = lambda: settings
+    publisher = RedisStreamOutboxPublisher(
+        redis_client=redis_sim,  # type: ignore[arg-type]
+        stream_name=settings.redis_stream_name,
+        max_stream_len=settings.redis_max_stream_len,
+    )
+    app = create_app(settings=settings, redis_client=redis_sim)  # type: ignore[arg-type]
+
+    async def override_db():
+        async with session_factory() as s:
+            yield s
+
+    app.dependency_overrides[get_db_session] = override_db
+    app.dependency_overrides[get_redis_client] = lambda: redis_sim
+    app.dependency_overrides[get_outbox_publisher] = lambda: publisher
+
+    worker = CallStreamWorker(
+        redis_client=redis_sim,  # type: ignore[arg-type]
+        session_factory=session_factory,
+        settings=settings,
+        consumer_name="bp-worker",
+    )
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
+            for i in range(12):
+                payload = make_valid_call_payload(external_call_id=f"ext-bp-keepup-{i}")
+                resp = await ac.post("/api/v1/calls", json=payload)
+                assert resp.status_code == 202, f"Call {i} unexpectedly rejected: {resp.text}"
+                await worker.run_once()
+
+            # After worker keeps up, stream should be empty (XACK + XDEL)
+            assert await redis_sim.xlen(settings.redis_stream_name) == 0
+    finally:
+        calls_route.get_settings = orig_get_settings

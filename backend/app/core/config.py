@@ -26,7 +26,10 @@ class Settings(BaseSettings):
     redis_stream_name: str = Field(default="voiceguard:calls")
     redis_dlq_stream_name: str = Field(default="voiceguard:calls:dlq")
     redis_consumer_group: str = Field(default="voiceguard-evaluators")
-    redis_max_stream_len: int = Field(default=50000, ge=100)
+    # Backpressure trips on real consumer-group backlog (lag + pending), not raw XLEN.
+    redis_backpressure_max_backlog: int = Field(default=5000, ge=1)
+    # Loose XADD MAXLEN safety cap (>= 10x backpressure threshold) to bound memory on runaway streams.
+    redis_max_stream_len: int = Field(default=100000, ge=100)
 
     # Outbox Dispatcher
     outbox_batch_size: int = Field(default=50, ge=1, le=500)
