@@ -122,14 +122,16 @@ class PaginatedEvaluationsOut(BaseModel):
 class ReviewCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    reviewer_id: str = Field(min_length=1, max_length=128)
+    reviewer_id: str | None = Field(default=None, min_length=1, max_length=128)
     decision: HumanReviewDecision
     reason: str = Field(min_length=1, max_length=4000)
     expected_version: int | None = Field(default=None, ge=1)
 
     @field_validator("reviewer_id", "reason")
     @classmethod
-    def must_not_be_blank(cls, v: str) -> str:
+    def must_not_be_blank(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
         stripped = v.strip()
         if not stripped:
             raise ValueError("Field must not be blank")

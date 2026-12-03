@@ -63,6 +63,22 @@ class Settings(BaseSettings):
     llm_base_url: str = Field(default="https://api.openai.com/v1")
     llm_model: str = Field(default="gpt-4o-mini")
 
+    # Review API Authentication (comma-separated key:reviewer_id pairs)
+    review_api_keys: str = Field(default="")
+
+    def parsed_review_api_keys(self) -> dict[str, str]:
+        mapping: dict[str, str] = {}
+        for item in self.review_api_keys.split(","):
+            entry = item.strip()
+            if not entry or ":" not in entry:
+                continue
+            api_key, reviewer_id = entry.split(":", 1)
+            api_key = api_key.strip()
+            reviewer_id = reviewer_id.strip()
+            if api_key and reviewer_id:
+                mapping[api_key] = reviewer_id
+        return mapping
+
     @model_validator(mode="after")
     def validate_claim_idle_vs_contextual_budget(self) -> "Settings":
         backoff_sum = sum(

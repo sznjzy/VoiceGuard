@@ -289,3 +289,70 @@ async def test_call_detail_avoids_n_plus_one_queries(client, db_engine, session_
 
     # Constant query count (call + segments selectinload + latest_eval + findings + reviews <= 6)
     assert query_count <= 6
+
+
+async def test_review_endpoint_requires_api_key_in_non_dev_and_rejects_mismatch(
+    client, session_factory
+):
+    from app.core.config import Settings, get_settings
+
+    c_id = await _seed_call_and_evaluate(
+        session_factory,
+        external_call_id="ext-auth-rev-1",
+        agent_id="a-auth",
+        text="Your OTP is 998877.",
+    )
+
+    test_settings = Settings(
+        app_env="production",
+        review_api_keys="secret-alice:alice,secret-bob:bob",
+    )
+    test_app = client._transport.app  # type: ignore[attr-defined]
+    test_app.dependency_overrides[get_settings] = lambda: test_settings
+    try:
+        # Missing X-API-Key -> 401
+        r_missing_post = await client.post(
+            f"/api/v1/calls/{c_id}/reviews",
+            json={"decision": "CONFIRMED_VIOLATION", "reason": "Confirmed"},
+        )
+        assert r_missing_post.status_code == 401
+
+        r_missing_pending = await client.get("/api/v1/reviews/pending")
+        assert r_missing_pending.status_code == 401
+
+        # Invalid X-API-Key -> 401
+        r_bad_key = await client.post(
+            f"/api/v1/calls/{c_id}/reviews",
+            headers={"X-API-Key": "wrong-key"},
+            json={"decision": "CONFIRMED_VIOLATION", "reason": "Confirmed"},
+        )
+        assert r_bad_key.status_code == 401
+
+        # Mismatched reviewer_id in body -> 403
+        r_mismatch = await client.post(
+            f"/api/v1/calls/{c_id}/reviews",
+            headers={"X-API-Key": "secret-alice"},
+            json={
+                "reviewer_id": "bob",
+                "decision": "CONFIRMED_VIOLATION",
+                "reason": "Confirmed",
+            },
+        )
+        assert r_mismatch.status_code == 403
+
+        # Valid X-API-Key without reviewer_id -> 201, derived from key
+        r_ok = await client.post(
+            f"/api/v1/calls/{c_id}/reviews",
+            headers={"X-API-Key": "secret-alice"},
+            json={"decision": "CONFIRMED_VIOLATION", "reason": "Confirmed by alice"},
+        )
+        assert r_ok.status_code == 201
+        assert r_ok.json()["review"]["reviewer_id"] == "alice"
+
+        r_pending_ok = await client.get(
+            "/api/v1/reviews/pending",
+            headers={"X-API-Key": "secret-alice"},
+        )
+        assert r_pending_ok.status_code == 200
+    finally:
+        test_app.dependency_overrides.pop(get_settings, None)

@@ -6,9 +6,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_outbox_publisher, get_redis_client
+from app.api.deps import get_authenticated_reviewer, get_outbox_publisher, get_redis_client
 from app.core.config import get_settings
-from app.core.errors import BackpressureError, IdempotencyConflictError, NotFoundError
+from app.core.errors import (
+    BackpressureError,
+    IdempotencyConflictError,
+    NotFoundError,
+    VoiceGuardError,
+)
 from app.core.metrics import (
     CALLS_RECEIVED_TOTAL,
     CALLS_REJECTED_TOTAL,
@@ -326,9 +331,27 @@ async def create_call_review(
     call_id: UUID,
     payload: ReviewCreateRequest,
     session: AsyncSession = Depends(get_db_session),
+    authenticated_reviewer: str | None = Depends(get_authenticated_reviewer),
 ) -> ReviewCreateResponse:
+    if authenticated_reviewer is not None:
+        if payload.reviewer_id is not None and payload.reviewer_id != authenticated_reviewer:
+            raise VoiceGuardError(
+                error_code="REVIEWER_MISMATCH",
+                message="reviewer_id does not match authenticated API key",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        effective_payload = payload.model_copy(update={"reviewer_id": authenticated_reviewer})
+    else:
+        if payload.reviewer_id is None:
+            raise VoiceGuardError(
+                error_code="VALIDATION_ERROR",
+                message="reviewer_id is required when no API key is provided",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        effective_payload = payload
+
     service = ReviewService(session)
-    decision_row, new_status, new_version = await service.submit_review(call_id, payload)
+    decision_row, new_status, new_version = await service.submit_review(call_id, effective_payload)
     return ReviewCreateResponse(
         review=ReviewDecisionOut(
             id=decision_row.id,

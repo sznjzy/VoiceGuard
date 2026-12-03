@@ -3,6 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import get_authenticated_reviewer
 from app.api.routes.calls import _to_finding_out
 from app.db.session import get_db_session
 from app.repositories.investigation_repository import InvestigationRepository
@@ -59,6 +60,7 @@ async def list_pending_reviews(
     safety_outcome: str | None = Query(default=None),
     severity: str | None = Query(default=None),
     session: AsyncSession = Depends(get_db_session),
+    _reviewer_id: str | None = Depends(get_authenticated_reviewer),
 ) -> PaginatedCallsOut:
     repo = InvestigationRepository(session)
     total, rows = await repo.list_calls(

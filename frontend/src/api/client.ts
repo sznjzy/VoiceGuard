@@ -69,6 +69,14 @@ function buildQuery(params: Record<string, string | number | undefined>): string
   return qs ? `?${qs}` : "";
 }
 
+const REVIEW_API_KEY = (
+  import.meta as ImportMeta & { env?: Record<string, string | undefined> }
+).env?.VITE_REVIEW_API_KEY?.trim();
+
+function reviewAuthHeaders(): Record<string, string> {
+  return REVIEW_API_KEY ? { "X-API-Key": REVIEW_API_KEY } : {};
+}
+
 export const apiClient = {
   getStatistics(): Promise<Statistics> {
     return requestJson<Statistics>("/api/v1/statistics");
@@ -79,7 +87,9 @@ export const apiClient = {
   },
 
   listPendingReviews(params: CallsFilterParams = {}): Promise<PaginatedCalls> {
-    return requestJson<PaginatedCalls>(`/api/v1/reviews/pending${buildQuery({ ...params })}`);
+    return requestJson<PaginatedCalls>(`/api/v1/reviews/pending${buildQuery({ ...params })}`, {
+      headers: reviewAuthHeaders(),
+    });
   },
 
   getCallDetail(callId: string): Promise<CallDetail> {
@@ -101,6 +111,7 @@ export const apiClient = {
       `/api/v1/calls/${encodeURIComponent(callId)}/reviews`,
       {
         method: "POST",
+        headers: reviewAuthHeaders(),
         body: JSON.stringify(body),
       }
     );
