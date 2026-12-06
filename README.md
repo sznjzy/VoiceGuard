@@ -1,7 +1,7 @@
 # VoiceGuard — AI Voice Agent Safety & Invariant Verification Platform
 
-Name: Sanjay R
-Regn. No.: 23BPS1119
+# Name: Sanjay R
+# Regn. No.: 23BPS1119
 
 VoiceGuard is a production-minded safety verification, audit investigation, and operations platform for autonomous AI voice agents, built for the Yubi Engineering Campus Challenge (target workload: **100,000 calls/day**).
 
