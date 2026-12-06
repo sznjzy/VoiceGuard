@@ -9,6 +9,7 @@ from redis.asyncio import Redis
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import init_db
+from app.services.evaluation_service import make_evaluation_call_handler
 from app.services.outbox import RedisStreamOutboxPublisher
 from app.worker.consumer import CallStreamWorker
 from app.worker.outbox_dispatcher import OutboxDispatcher
@@ -39,6 +40,7 @@ async def run_worker() -> None:
         session_factory=session_factory,
         settings=settings,
         consumer_name=consumer_name,
+        call_handler=make_evaluation_call_handler(settings=settings),
     )
 
     stop_event = asyncio.Event()

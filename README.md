@@ -51,15 +51,42 @@ flowchart LR
 
 ## 5. Setup & One-Command Execution
 
-### Option A: Docker Compose (Full Stack — Not Verified on Windows Dev Host)
-*(Note: Docker is not installed on the development Windows host, so container startup has not been executed locally.)*
-```bash
-cp .env.example .env
-docker compose up --build -d
-# API: http://localhost:8000 | Dashboard: http://localhost:3000
-# Prometheus: http://localhost:9090 | Grafana: http://localhost:3001 (admin/admin)
-python scripts/run_demo.py --base-url http://localhost:8000
+### Option A: Docker Compose (Full Stack — Verified on Windows 11 + Docker Desktop WSL2)
+
+**Windows Prerequisites:**
+- Windows 10/11 64-bit with hardware virtualization enabled (`HypervisorPresent: True`) and WSL2 (`wsl --status` showing Default Version `2`).
+- Docker Desktop for Windows (`winget install -e --id Docker.DockerDesktop`) with the WSL2 backend enabled.
+
+**Startup & Migration Commands:**
+```powershell
+Copy-Item .env.example .env
+docker compose up -d --build
 ```
+- `api` automatically runs `alembic upgrade head` (migrations `0001`–`0005`) before starting `uvicorn`.
+- To run migrations manually from the host venv against PostgreSQL 16:
+  ```powershell
+  cd backend
+  .\.venv\Scripts\python.exe -m alembic upgrade head
+  ```
+
+**Service URLs & Ports (bound to `127.0.0.1`):**
+- **Frontend Dashboard:** `http://localhost:3000`
+- **Backend API & OpenAPI Docs:** `http://localhost:8000` (`/docs`, `/health/ready`, `/metrics`)
+- **Prometheus:** `http://localhost:9090`
+- **Grafana:** `http://localhost:3001` (default credentials `admin` / `admin`; folder **VoiceGuard** contains 4 provisioned dashboards)
+- **PostgreSQL 16:** `127.0.0.1:5432` (`voiceguard` / `voiceguard_dev` / db `voiceguard`)
+- **Redis 7:** `127.0.0.1:6379`
+
+**Shutdown & Persistent Volumes:**
+- Stop containers while preserving `postgres_data`, `redis_data`, and `grafana_data`:
+  ```powershell
+  docker compose down
+  ```
+- *(Do **not** run `docker compose down -v` unless you intentionally want to wipe all database, Redis AOF, and Grafana data.)*
+
+**Troubleshooting:**
+- If `alembic upgrade head` fails on older setups with `StringDataRightTruncationError`, ensure `alembic/env.py` widens `alembic_version.version_num` to `VARCHAR(64)`.
+- If `api` or `worker` fails to connect to PostgreSQL/Redis from host tests, ensure `docker compose ps` shows both `postgres` and `redis` as `(healthy)`.
 
 ### Option B: Local Python + Node (No Docker Required)
 
@@ -97,11 +124,13 @@ npm run build
 
 ---
 
-## 6. Benchmark Summary
-- In-process benchmark (`backend/benchmarks/run_load_benchmark.py`) measured `7.04 calls/s` sustained (`107.86 ms` p95), `17.58 calls/s` burst (`10-way`), `13.76 calls/s` competing worker evaluation, and `4.59 MiB` peak Python heap.
+## 6. Testing Tiers & Benchmark Summary
+- **Unit & Simulated Tests (no Docker needed):** `.\.venv\Scripts\pytest.exe -v` in `backend/` runs with isolated per-test SQLite WAL (`aiosqlite`) and `InMemoryRedisStreams`; `test_redis_integration.py` skips when `REDIS_URL` is unset.
+- **Real PostgreSQL 16 + Redis 7 Integration Tests:** Set `TEST_DATABASE_URL=postgresql+asyncpg://voiceguard:voiceguard_dev@localhost:5432/voiceguard_test` and `REDIS_URL=redis://localhost:6379/0`, then run `.\.venv\Scripts\pytest.exe -v` in `backend/`.
+- **End-to-End & Live Load Benchmark:** With `docker compose up -d` running, run `.\backend\.venv\Scripts\python.exe backend\benchmarks\run_load_benchmark.py --live` (`11.18 req/s` sustained, `72.33 req/s` burst at concurrency 10, `65.44 calls/s` live worker drain, `0.0%` errors).
+- **External LLM Provider Tests:** `CONTEXTUAL_PROVIDER=openai_compatible` requires a real `LLM_API_KEY`; without it, live external LLM calls are not executed and offline tests use `HeuristicMockContextualProvider`.
 - Interactive OpenAPI documentation is available at `/docs` when the API is running, and full technical details are in [SUBMISSION.md](SUBMISSION.md).
 
 ## 7. Known Limitations
-- Local tests and benchmarks executed against isolated SQLite WAL (`aiosqlite`) and `InMemoryRedisStreams` because Docker/PostgreSQL/Redis are not installed on the development Windows host; networked PostgreSQL 16 + Redis 7 verification is required before production SLA sign-off.
-- No RBAC/authentication layer on review endpoints (`reviewer_id` is passed in the payload).
-- External OpenAI-compatible LLM accuracy was not benchmarked against a live paid API key.
+- Review endpoint authentication uses static `REVIEW_API_KEYS` (`X-API-Key` header) rather than RBAC, JWT, or SSO. When `APP_ENV=development` and `REVIEW_API_KEYS` is empty, unauthenticated local testing is permitted.
+- External OpenAI-compatible LLM accuracy and latency were not benchmarked against a live paid API key.

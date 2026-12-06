@@ -38,15 +38,15 @@ The React 18 + TypeScript + Vite dark operations dashboard (`frontend/`) provide
 - **Adversarial & Concurrency Edge Cases:** Tested against unicode/zero-width obfuscation, prompt injection (`<untrusted_transcript_data>` escaping), `XAUTOCLAIM` crash recovery, and concurrent conflicting reviews (`409 REVIEW_CONFLICT` via optimistic `version` locking).
 
 ## 6. Empirical Benchmarks & Performance Metrics
-Measured via `backend/benchmarks/run_load_benchmark.py` (Windows 11, 12 cores, Python 3.12.10, in-process ASGI + SQLite WAL + `InMemoryRedisStreams`):
-- **Sustained Ingestion (30 calls):** `7.04 calls/s`, `p50 = 77.44 ms`, `p95 = 107.86 ms`, `p99 = 264.12 ms`, `0.00%` errors.
-- **Burst Ingestion (100 calls, 10-way):** `17.58 calls/s`, `p50 = 295.11 ms`, `p95 = 1636.50 ms`, `p99 = 4127.98 ms`, `0.00%` errors.
-- **Competing Workers (130 calls, 2 workers, sem=8):** `13.76 calls/s` (`0.00%` errors), `4.59 MiB` peak Python heap.
-- **Tests:** `60/60` backend Pytest tests, `3/3` frontend Vitest tests, clean `tsc --noEmit && vite build`.
+Measured via `backend/benchmarks/run_load_benchmark.py --live` on Windows 11 (12 cores, Python 3.12.10) against the live Docker Compose stack (**PostgreSQL 16 + Redis 7 + FastAPI + Worker**):
+- **Sustained Ingestion (30 calls):** `11.18 req/s`, `p50 = 20.77 ms`, `p95 = 74.96 ms`, `p99 = 298.90 ms`, `0.00%` errors.
+- **Burst Ingestion (100 calls, 10-way):** `72.33 req/s`, `p50 = 104.35 ms`, `p95 = 528.99 ms`, `p99 = 554.84 ms`, `0.00%` errors.
+- **Live Worker Drain (130 calls):** `0.604 s` post-burst drain (`65.44 calls/s` end-to-end).
+- **Tests:** `70/70` backend Pytest tests (PostgreSQL 16 + Redis 7), `3/3` frontend Vitest tests, clean `tsc --noEmit && vite build`.
 
 ## 7. Trade-Off Analysis & Scalability Limits
-- **Local Bottleneck:** SQLite WAL single-writer locking drove burst `p99` to `4.13 s`. Deploying on PostgreSQL 16 (MVCC) and Redis 7 (`docker-compose.yml`, not run on the Docker-less dev host) is required to validate production burst SLAs.
+- **Local vs. Production:** Measured throughput (`11.18 req/s` sustained, `72.33 req/s` burst) exceeds the `~1.16 calls/s` (`100,000 calls/day`) average on a single node, though a short 130-call burst does not prove 24-hour soak stability or live paid-LLM latency.
 - **10x Scale (1,000,000 calls/day ≈ 11.6 calls/s avg, ~150–250 calls/s burst):** Bottlenecks shift to single-primary PostgreSQL write IOPS, `/api/v1/statistics` full-table aggregations, and single Redis Stream shard throughput. Remediation: daily range-partitioning on `calls`/`safety_findings`, read replicas for analytics, sharded Redis Streams by `agent_id`, and horizontal worker replicas.
 
 ## 8. AI Assistance Audit Log (Mandatory)
-Built with **Antigravity (Gemini)** and verified via 63 automated tests. During Phase 4 testing, AI-generated negation guards in `HeuristicMockContextualProvider` suppressed true positives on *"Don't worry about the fine print"* and *"There is no fee"* because `"Don't"` and `"no"` appeared inside the matched phrases; automated tests caught this immediately and `mock_provider.py` was fixed.
+Built with **Antigravity (Gemini)** and verified via 73 automated tests. In Phase 4, AI-generated negation guards in `HeuristicMockContextualProvider` suppressed true positives on *"Don't worry about the fine print"* and *"There is no fee"* and were fixed immediately. During live Docker verification, `alembic_version.version_num` (`VARCHAR(32)`) and unwired `worker/main.py` (`default_call_handler`) were caught and fixed.

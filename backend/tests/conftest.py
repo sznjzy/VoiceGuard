@@ -81,6 +81,8 @@ async def db_engine(tmp_path: Path):
             cursor.close()
 
     async with engine.begin() as conn:
+        if test_db_url:
+            await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
 
     try:

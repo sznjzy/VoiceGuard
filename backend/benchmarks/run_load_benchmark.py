@@ -267,6 +267,113 @@ async def run_benchmark() -> dict:
     return results
 
 
+async def run_live_benchmark(api_url: str) -> dict:
+    """Run sustained, burst, and queue-recovery benchmarks against a live Docker stack."""
+    results: dict = {
+        "environment": {
+            "os": platform.platform(),
+            "python": platform.python_version(),
+            "cpu_count": os.cpu_count(),
+            "backend_mode": f"live Docker stack ({api_url} + PostgreSQL 16 + Redis 7)",
+        },
+        "scenarios": {},
+    }
+    async with httpx.AsyncClient(base_url=api_url, timeout=30.0) as client:
+        # 1. Sustained ingestion (30 calls)
+        sustained_latencies: list[float] = []
+        sustained_errors = 0
+        ingested_ids: list[str] = []
+        t0 = time.perf_counter()
+        for i in range(30):
+            s0 = time.perf_counter()
+            r = await client.post("/api/v1/calls", json=make_payload(i))
+            sustained_latencies.append((time.perf_counter() - s0) * 1000.0)
+            if r.status_code in (200, 202):
+                ingested_ids.append(r.json()["call_id"])
+            else:
+                sustained_errors += 1
+            await asyncio.sleep(0.05)
+        sustained_wall = time.perf_counter() - t0
+        sustained_sorted = sorted(sustained_latencies)
+        results["scenarios"]["sustained_ingestion"] = {
+            "calls": 30,
+            "wall_seconds": round(sustained_wall, 3),
+            "throughput_rps": round(30 / sustained_wall, 2),
+            "p50_ms": percentile(sustained_sorted, 50),
+            "p95_ms": percentile(sustained_sorted, 95),
+            "p99_ms": percentile(sustained_sorted, 99),
+            "error_rate": round(sustained_errors / 30, 4),
+        }
+
+        # 2. Burst concurrent ingestion (100 calls, concurrency 10)
+        burst_latencies: list[float] = []
+        burst_errors = 0
+        t1 = time.perf_counter()
+        sem = asyncio.Semaphore(10)
+
+        async def send_one(idx: int):
+            nonlocal burst_errors
+            async with sem:
+                s0 = time.perf_counter()
+                r = await client.post("/api/v1/calls", json=make_payload(1000 + idx))
+                burst_latencies.append((time.perf_counter() - s0) * 1000.0)
+                if r.status_code in (200, 202):
+                    ingested_ids.append(r.json()["call_id"])
+                else:
+                    burst_errors += 1
+
+        await asyncio.gather(*(send_one(i) for i in range(100)))
+        burst_wall = time.perf_counter() - t1
+        burst_sorted = sorted(burst_latencies)
+        results["scenarios"]["burst_concurrent_ingestion"] = {
+            "calls": 100,
+            "concurrency": 10,
+            "wall_seconds": round(burst_wall, 3),
+            "throughput_rps": round(100 / burst_wall, 2),
+            "p50_ms": percentile(burst_sorted, 50),
+            "p95_ms": percentile(burst_sorted, 95),
+            "p99_ms": percentile(burst_sorted, 99),
+            "error_rate": round(burst_errors / 100, 4),
+        }
+
+        # 3. Wait for live worker to drain all ingested calls
+        drain_t0 = time.perf_counter()
+        last_id = ingested_ids[-1] if ingested_ids else None
+        completed_count = 0
+        for _ in range(120):
+            if last_id:
+                chk = await client.get(f"/api/v1/calls/{last_id}")
+                if chk.status_code == 200 and chk.json().get("latest_evaluation") is not None:
+                    # Verify all ingested calls via statistics
+                    st = (await client.get("/api/v1/statistics")).json()
+                    completed_count = st.get("processed_calls", 0)
+                    if completed_count >= len(ingested_ids):
+                        break
+            await asyncio.sleep(0.25)
+        drain_wall = time.perf_counter() - drain_t0
+        results["scenarios"]["live_worker_drain"] = {
+            "ingested_calls": len(ingested_ids),
+            "total_processed_in_db": completed_count,
+            "drain_after_burst_seconds": round(drain_wall, 3),
+            "effective_end_to_end_cps": round(len(ingested_ids) / max(burst_wall + drain_wall, 0.001), 2),
+        }
+
+        # 4. Statistics latency
+        stat_t0 = time.perf_counter()
+        r_stat = await client.get("/api/v1/statistics")
+        stat_ms = (time.perf_counter() - stat_t0) * 1000.0
+        results["scenarios"]["statistics_query"] = {
+            "total_calls": r_stat.json().get("total_calls", 0),
+            "latency_ms": round(stat_ms, 2),
+        }
+
+    return results
+
+
 if __name__ == "__main__":
-    output = asyncio.run(run_benchmark())
+    if "--live" in sys.argv:
+        api_url = os.getenv("BENCH_API_URL", "http://localhost:8000")
+        output = asyncio.run(run_live_benchmark(api_url))
+    else:
+        output = asyncio.run(run_benchmark())
     print(json.dumps(output, indent=2))
