@@ -198,37 +198,44 @@ async def test_competing_workers_bounded_concurrency(db_session, session_factory
             db_session, session_factory, redis_sim, settings, f"ext-parallel-{i}"
         )
 
-    active = 0
-    max_active = 0
+    per_worker_active = {"worker-a": 0, "worker-b": 0}
+    per_worker_max = {"worker-a": 0, "worker-b": 0}
     seen: list[uuid.UUID] = []
 
-    async def tracked_handler(cid, _sf):
-        nonlocal active, max_active
-        active += 1
-        max_active = max(max_active, active)
-        await asyncio.sleep(0.01)
-        seen.append(cid)
-        active -= 1
+    def make_tracked_handler(worker_name: str):
+        async def tracked_handler(cid, _sf):
+            per_worker_active[worker_name] += 1
+            per_worker_max[worker_name] = max(
+                per_worker_max[worker_name], per_worker_active[worker_name]
+            )
+            try:
+                await asyncio.sleep(0.01)
+                seen.append(cid)
+            finally:
+                per_worker_active[worker_name] -= 1
+
+        return tracked_handler
 
     w1 = CallStreamWorker(
         redis_client=redis_sim,  # type: ignore[arg-type]
         session_factory=session_factory,
         settings=settings,
         consumer_name="worker-a",
-        call_handler=tracked_handler,
+        call_handler=make_tracked_handler("worker-a"),
     )
     w2 = CallStreamWorker(
         redis_client=redis_sim,  # type: ignore[arg-type]
         session_factory=session_factory,
         settings=settings,
         consumer_name="worker-b",
-        call_handler=tracked_handler,
+        call_handler=make_tracked_handler("worker-b"),
     )
 
     await asyncio.gather(w1.run_once(), w2.run_once())
     assert len(seen) == 10
     assert len(set(seen)) == 10
-    assert max_active <= settings.worker_max_concurrency
+    assert per_worker_max["worker-a"] <= settings.worker_max_concurrency
+    assert per_worker_max["worker-b"] <= settings.worker_max_concurrency
     assert (await redis_sim.xpending(settings.redis_stream_name, settings.redis_consumer_group))["pending"] == 0
 
 
