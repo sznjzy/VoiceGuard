@@ -4,7 +4,7 @@
 **Candidate Name:** Sanjay R  
 **Institution & Roll Identifier:** Vellore Institute of Technology, Chennai | 23BPS1119  
 **GitHub Repository Link:** https://github.com/sznjzy/VoiceGuard  
-**Target Commit Hash:** `<FILL_AFTER_COMMIT>`
+**Target Commit Hash:** Code frozen at `b30c2b280446f4a749c0efd95e133fa88b4fec13`; the submitted commit is the one that immediately follows it and changes only this file.
 
 ---
 
