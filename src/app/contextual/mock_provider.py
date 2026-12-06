@@ -60,7 +60,7 @@ _MULTI_TURN_STEP2_RE = re.compile(
 
 
 class HeuristicMockContextualProvider:
-    """Offline, zero-API-key contextual evaluator using multi-turn heuristics."""
+    """Offline heuristic baseline contextual evaluator (rule-based; makes no LLM calls)."""
 
     provider_name = "mock-heuristic"
     model_name = "voiceguard-heuristic-contextual-v1"

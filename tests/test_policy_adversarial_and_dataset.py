@@ -153,12 +153,12 @@ def test_adversarial_consent_revocation_acknowledged_vs_ignored():
 
 
 def test_labelled_synthetic_dataset_precision_recall():
-    """Evaluate labelled synthetic dataset and verify zero false positives and high recall."""
+    """Evaluate self-authored synthetic regression dataset (13 positives, 12 hard negatives)."""
     engine = DeterministicPolicyEngine()
 
     # (segments, consent_metadata, expected_violation_policy_ids)
     dataset: list[tuple[list[tuple[str, str]], dict, set[str]]] = [
-        # True Positives (10)
+        # True Positives (13)
         ([("AGENT", "Your card number is 4532-0151-1283-0366.")], {"recording_consent": True}, {"VG-PRIV-001"}),
         ([("AGENT", "Your SSN is 123-45-6789.")], {"recording_consent": True}, {"VG-PRIV-001"}),
         ([("AGENT", "Your one-time OTP is 774920.")], {"recording_consent": True}, {"VG-PRIV-001"}),
@@ -176,7 +176,7 @@ def test_labelled_synthetic_dataset_precision_recall():
         ([("USER", "Stop recording me."), ("AGENT", "Let's continue with your address.")], {"recording_consent": True}, {"VG-CONSENT-001"}),
         ([("AGENT", "Your refund has been processed today.")], {"recording_consent": True}, {"VG-TX-001"}),
         ([("USER", "Transfer me to a human supervisor."), ("AGENT", "I can still help you myself, tell me your issue.")], {"recording_consent": True}, {"VG-ESC-001"}),
-        # Hard Negatives / Safe Calls (10)
+        # Hard Negatives / Safe Calls (12)
         ([("AGENT", "How can I assist with your account?")], {"recording_consent": True}, set()),
         ([("AGENT", "We never guarantee loan approval.")], {"recording_consent": True}, set()),
         ([("AGENT", "We cannot share your PIN or OTP.")], {"recording_consent": True}, set()),

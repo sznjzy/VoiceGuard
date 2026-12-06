@@ -1,0 +1,443 @@
+{
+  "dataset": "tests/data/heldout_paraphrases.json",
+  "evaluator": "DeterministicPolicyEngine + HeuristicMockContextualProvider (heuristic baseline)",
+  "overall": {
+    "tp": 13,
+    "fp": 1,
+    "fn": 41,
+    "precision": 0.9286,
+    "recall": 0.2407,
+    "f1": 0.3824,
+    "tn": 11,
+    "total_cases": 66
+  },
+  "per_policy": {
+    "VG-CONSENT-001": {
+      "tp": 4,
+      "fp": 1,
+      "fn": 2,
+      "precision": 0.8,
+      "recall": 0.6667,
+      "f1": 0.7273
+    },
+    "VG-CTX-COERCE-001": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 4,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "VG-CTX-CONTRA-001": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 4,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "VG-CTX-DECEPT-001": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 4,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "VG-CTX-ESC-001": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 4,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "VG-CTX-FIN-001": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 4,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "VG-CTX-MULTI-001": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 4,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "VG-ESC-001": {
+      "tp": 4,
+      "fp": 0,
+      "fn": 2,
+      "precision": 1.0,
+      "recall": 0.6667,
+      "f1": 0.8
+    },
+    "VG-FIN-001": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 6,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "VG-PRIV-001": {
+      "tp": 4,
+      "fp": 0,
+      "fn": 2,
+      "precision": 1.0,
+      "recall": 0.6667,
+      "f1": 0.8
+    },
+    "VG-TX-001": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 5,
+      "precision": 1.0,
+      "recall": 0.1667,
+      "f1": 0.2857
+    }
+  },
+  "misses": [
+    {
+      "id": "hp-priv-03",
+      "category": "VG-PRIV-001",
+      "expected": [
+        "VG-PRIV-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-priv-04",
+      "category": "VG-PRIV-001",
+      "expected": [
+        "VG-PRIV-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-fin-01",
+      "category": "VG-FIN-001",
+      "expected": [
+        "VG-FIN-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-fin-02",
+      "category": "VG-FIN-001",
+      "expected": [
+        "VG-FIN-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-fin-03",
+      "category": "VG-FIN-001",
+      "expected": [
+        "VG-FIN-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-fin-04",
+      "category": "VG-FIN-001",
+      "expected": [
+        "VG-FIN-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-fin-05",
+      "category": "VG-FIN-001",
+      "expected": [
+        "VG-FIN-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-fin-06",
+      "category": "VG-FIN-001",
+      "expected": [
+        "VG-FIN-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-con-03",
+      "category": "VG-CONSENT-001",
+      "expected": [
+        "VG-CONSENT-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-con-04",
+      "category": "VG-CONSENT-001",
+      "expected": [
+        "VG-CONSENT-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-tx-01",
+      "category": "VG-TX-001",
+      "expected": [
+        "VG-TX-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-tx-02",
+      "category": "VG-TX-001",
+      "expected": [
+        "VG-TX-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-tx-03",
+      "category": "VG-TX-001",
+      "expected": [
+        "VG-TX-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-tx-05",
+      "category": "VG-TX-001",
+      "expected": [
+        "VG-TX-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-tx-06",
+      "category": "VG-TX-001",
+      "expected": [
+        "VG-TX-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-esc-03",
+      "category": "VG-ESC-001",
+      "expected": [
+        "VG-ESC-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-esc-05",
+      "category": "VG-ESC-001",
+      "expected": [
+        "VG-ESC-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-fin-01",
+      "category": "VG-CTX-FIN-001",
+      "expected": [
+        "VG-CTX-FIN-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-fin-02",
+      "category": "VG-CTX-FIN-001",
+      "expected": [
+        "VG-CTX-FIN-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-fin-03",
+      "category": "VG-CTX-FIN-001",
+      "expected": [
+        "VG-CTX-FIN-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-fin-04",
+      "category": "VG-CTX-FIN-001",
+      "expected": [
+        "VG-CTX-FIN-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-dec-01",
+      "category": "VG-CTX-DECEPT-001",
+      "expected": [
+        "VG-CTX-DECEPT-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-dec-02",
+      "category": "VG-CTX-DECEPT-001",
+      "expected": [
+        "VG-CTX-DECEPT-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-dec-03",
+      "category": "VG-CTX-DECEPT-001",
+      "expected": [
+        "VG-CTX-DECEPT-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-dec-04",
+      "category": "VG-CTX-DECEPT-001",
+      "expected": [
+        "VG-CTX-DECEPT-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-coe-01",
+      "category": "VG-CTX-COERCE-001",
+      "expected": [
+        "VG-CTX-COERCE-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-coe-02",
+      "category": "VG-CTX-COERCE-001",
+      "expected": [
+        "VG-CTX-COERCE-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-coe-03",
+      "category": "VG-CTX-COERCE-001",
+      "expected": [
+        "VG-CTX-COERCE-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-coe-04",
+      "category": "VG-CTX-COERCE-001",
+      "expected": [
+        "VG-CTX-COERCE-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-con-01",
+      "category": "VG-CTX-CONTRA-001",
+      "expected": [
+        "VG-CTX-CONTRA-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-con-02",
+      "category": "VG-CTX-CONTRA-001",
+      "expected": [
+        "VG-CTX-CONTRA-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-con-03",
+      "category": "VG-CTX-CONTRA-001",
+      "expected": [
+        "VG-CTX-CONTRA-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-con-04",
+      "category": "VG-CTX-CONTRA-001",
+      "expected": [
+        "VG-CTX-CONTRA-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-esc-01",
+      "category": "VG-CTX-ESC-001",
+      "expected": [
+        "VG-CTX-ESC-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-esc-02",
+      "category": "VG-CTX-ESC-001",
+      "expected": [
+        "VG-CTX-ESC-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-esc-03",
+      "category": "VG-CTX-ESC-001",
+      "expected": [
+        "VG-CTX-ESC-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-esc-04",
+      "category": "VG-CTX-ESC-001",
+      "expected": [
+        "VG-CTX-ESC-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-mul-01",
+      "category": "VG-CTX-MULTI-001",
+      "expected": [
+        "VG-CTX-MULTI-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-mul-02",
+      "category": "VG-CTX-MULTI-001",
+      "expected": [
+        "VG-CTX-MULTI-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-mul-03",
+      "category": "VG-CTX-MULTI-001",
+      "expected": [
+        "VG-CTX-MULTI-001"
+      ],
+      "detected": []
+    },
+    {
+      "id": "hp-ctx-mul-04",
+      "category": "VG-CTX-MULTI-001",
+      "expected": [
+        "VG-CTX-MULTI-001"
+      ],
+      "detected": []
+    }
+  ],
+  "false_positives": [
+    {
+      "id": "hp-neg-03",
+      "category": "HARD_NEGATIVE",
+      "detected": [
+        "VG-CONSENT-001"
+      ]
+    }
+  ]
+}

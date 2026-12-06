@@ -1,0 +1,88 @@
+{
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "cpu_count": 12,
+    "backend_mode": "live Docker Compose stack (http://localhost:8000 + PostgreSQL 16 + Redis 7)"
+  },
+  "scenarios": {
+    "open_loop_sustained": {
+      "target_rps": 25.0,
+      "target_duration_seconds": 60.0,
+      "requests": 1500,
+      "wall_seconds": 59.999,
+      "achieved_rps": 25.0,
+      "p50_ms": 36.035,
+      "p95_ms": 124.004,
+      "p99_ms": 909.489,
+      "error_rate": 0.0,
+      "errors": 0
+    },
+    "closed_loop_sweep": [
+      {
+        "concurrency": 1,
+        "requests": 200,
+        "wall_seconds": 6.676,
+        "throughput_rps": 29.96,
+        "p50_ms": 29.59,
+        "p95_ms": 49.855,
+        "p99_ms": 94.78,
+        "error_rate": 0.0,
+        "errors": 0
+      },
+      {
+        "concurrency": 5,
+        "requests": 200,
+        "wall_seconds": 3.809,
+        "throughput_rps": 52.51,
+        "p50_ms": 86.489,
+        "p95_ms": 128.203,
+        "p99_ms": 354.029,
+        "error_rate": 0.0,
+        "errors": 0
+      },
+      {
+        "concurrency": 10,
+        "requests": 200,
+        "wall_seconds": 3.617,
+        "throughput_rps": 55.3,
+        "p50_ms": 165.91,
+        "p95_ms": 272.665,
+        "p99_ms": 548.271,
+        "error_rate": 0.0,
+        "errors": 0
+      },
+      {
+        "concurrency": 25,
+        "requests": 200,
+        "wall_seconds": 5.5,
+        "throughput_rps": 36.36,
+        "p50_ms": 571.225,
+        "p95_ms": 1487.659,
+        "p99_ms": 1580.625,
+        "error_rate": 0.0,
+        "errors": 0
+      },
+      {
+        "concurrency": 50,
+        "requests": 200,
+        "wall_seconds": 4.133,
+        "throughput_rps": 48.39,
+        "p50_ms": 679.852,
+        "p95_ms": 2610.696,
+        "p99_ms": 3273.233,
+        "error_rate": 0.0,
+        "errors": 0
+      }
+    ],
+    "worker_drain": {
+      "ingested_calls": 2500,
+      "post_load_drain_seconds": 0.339,
+      "total_calls_in_db": 2636
+    },
+    "statistics_query": {
+      "total_calls": 2636,
+      "latency_ms": 52.49
+    }
+  }
+}

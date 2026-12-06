@@ -4,49 +4,46 @@
 **Candidate Name:** Sanjay R  
 **Institution & Roll Identifier:** Vellore Institute of Technology, Chennai | 23BPS1119  
 **GitHub Repository Link:** https://github.com/sznjzy/VoiceGuard  
-**Target Commit Hash:** Frozen commit on `main` (submitted at cutoff)
+**Target Commit Hash:** `<FILL_AFTER_COMMIT>`
 
 ---
 
 ## 1. Problem Definition
-Autonomous AI voice agents in financial workflows risk leaking sensitive credentials (payment cards, SSNs, OTPs), making unauthorized guarantees, ignoring consent revocation, fabricating transaction completions, and failing to escalate distressed or litigious callers. Pure LLM judges are slow, non-deterministic, and vulnerable to prompt injection; pure regex filters miss multi-turn context. VoiceGuard provides verifiable, auditable safety enforcement designed for **100,000 calls/day** (~1.16 calls/sec average, 15–25 calls/sec peak bursts).
+Autonomous financial voice agents risk leaking credentials (cards, SSNs, OTPs), making unauthorized guarantees, ignoring consent revocation, fabricating transaction completions, and failing to escalate distressed callers. Pure LLM judges are slow and injection-prone; pure regexes miss context. VoiceGuard provides auditable safety enforcement for **100,000 calls/day** (`~1.16 calls/s` average, `15–25/s` peak).
 
 ## 2. Solution Approach with usecase
-VoiceGuard uses a **Modular Monolith + Async Worker** architecture combining:
-1. **Ingestion & Outbox:** Voice platforms `POST /api/v1/calls`; FastAPI validates payloads, enforces idempotency, and persists calls, segments, and outbox events atomically.
-2. **Stage 1 Deterministic Engine:** Evaluates 5 versioned policies (`VG-PRIV-001`, `VG-FIN-001`, `VG-CONSENT-001`, `VG-TX-001`, `VG-ESC-001`) with exact character-offset evidence and context guards (negation, quotes, hypotheticals, historical references, speaker identity).
-3. **Stage 2 Contextual Evaluator:** Provider-independent semantic evaluation (`HeuristicMockContextualProvider` offline default + optional `ExternalLLMContextualProvider`) detecting multi-turn deception, coercion, contradictions, and escalation failures.
-4. **Human Adjudication:** Reviewers inspect highlighted transcript evidence and record append-only decisions.
+**Walkthrough:**
+1. Voice platform submits transcript via `POST /api/v1/calls` (`Idempotency-Key`).
+2. API validates schema, enforces `413` size and `503` Redis limits, and atomically stores call, segments, and outbox event.
+3. `OutboxDispatcher` and `CallStreamWorker` run Stage 1 deterministic policies, then Stage 2 heuristic baseline (or optional external LLM).
+4. Reviewer inspects flagged calls with `<mark>` highlights in the dashboard and submits append-only decisions.
 
-**Trade-off Rationale:** Choosing a modular monolith + Redis Streams over microservices avoids RPC overhead and distributed transactions at 100k calls/day while allowing independent API and worker scaling.
+**Trade-off:** A **Modular Monolith + Redis Streams** avoids microservice RPC/distributed-transaction overhead at `100k calls/day` while scaling API and workers independently.
 
-## 3. User Interface Design wherever applicable
-The React 18 + TypeScript + Vite dark operations dashboard (`frontend/`) provides four live views backed by REST APIs and `/metrics` (zero hardcoded stats):
-- **Operations Overview:** Total, processed, safe, flagged, review-required, and failed evaluations; daily trends; queue health; coverage/uncertainty disclosure.
-- **Violation Intelligence:** Policy-wise and severity distributions, review outcomes, and pending review queue.
-- **Call Investigation Workbench:** Search/filter/paginate calls, inspect chronological transcripts with inline `<mark>` evidence highlights, review policy/evaluator versions, and submit concurrency-safe human decisions.
-- **System Health:** Live `/health/ready` checks, API/worker/LLM latencies, queue/PEL/DLQ depth, and error rates.
+## 3. User Interface Design
+The React 18 + TypeScript + Vite dashboard (`frontend/`) renders live PostgreSQL/Prometheus metrics:
+- **Operations Overview:** Call counts, daily trends, queue health, coverage disclosure.
+- **Violation Intelligence:** Policy/severity breakdowns and pending review queue.
+- **Call Investigation Workbench:** Search/filter calls, `<mark>` evidence spans, concurrency-safe reviews.
+- **System Health:** `/health/ready`, latencies, Redis queue/DLQ depth.
 
 ## 4. System Architecture & Technical Approach
-- **API (`backend/app/main.py`):** FastAPI + Pydantic v2 (`extra="forbid"`), `X-Correlation-ID` middleware, `413` payload limits, `503` Redis `XLEN` backpressure guard, and structured JSON logging.
-- **Persistence (`backend/app/db/`):** SQLAlchemy 2.x async + 5 Alembic migrations (`0001`–`0005`) covering `calls`, `transcript_segments`, `outbox_events`, `processed_events`, `call_evaluations`, `safety_findings`, and `review_decisions`.
-- **Async Pipeline (`backend/app/worker/`):** `OutboxDispatcher` claims `PENDING` rows via `locked_until` leases (`FOR UPDATE SKIP LOCKED` on PostgreSQL) and exponential backoff. `CallStreamWorker` consumes via Redis Streams consumer groups (`XREADGROUP`, `XAUTOCLAIM`, `asyncio.Semaphore` bounded concurrency) and routes poison/exhausted messages to `voiceguard:calls:dlq`.
+Each deterministic policy is a pure predicate $P_i(\tilde{T}, M) \to \{(\text{severity}, [a,b), q)\}$ over NFKC/zero-width-normalized segments $\tilde{T}$ with exact index mapping back to original text $T$ and metadata $M$. Two-stage evaluation forms a **verdict lattice**: Stage 1 (`VG-PRIV-001`, `VG-FIN-001`, `VG-CONSENT-001`, `VG-TX-001`, `VG-ESC-001`) produces `FLAGGED` on `CRITICAL` findings, `REVIEW_REQUIRED` on `HIGH`/`MEDIUM`, or `SAFE` only when coverage is `FULL` and Stage 2 completes; any `FAILED` or `PARTIAL`/`NONE` coverage maps to `REVIEW_REQUIRED` or `FLAGGED` (never `SAFE`).
+
+**Stack Fit (`~1.16/s` avg, `15–25/s` peak):** FastAPI + Pydantic v2 (`extra="forbid"`) provides low-overhead async validation; PostgreSQL 16 (MVCC) + SQLAlchemy async handles concurrent writes and `FOR UPDATE SKIP LOCKED` outbox leases without write-lock stalls; Redis 7 Streams (`XREADGROUP`, `XAUTOCLAIM`, `MAXLEN`, DLQ) decouples burst ingestion from worker evaluation (`asyncio.Semaphore`).
 
 ## 5. Invariants, Concurrency & Edge Conditions
-- **Idempotency:** DB unique constraints on `(agent_id, external_call_id)` and `idempotency_key` + canonical SHA-256 `payload_hash` (`200` replay, `409` conflict); `processed_events` prevents duplicate logical processing on at-least-once Redis delivery.
-- **Evidence & Outcome Integrity:** DB check constraints forbid `FAILED` or `PARTIAL`/`NONE` coverage evaluations from being marked `SAFE`. Every finding verifies `segment.call_id == call_id`, valid `[char_start, char_end)`, and exact `quoted_text` match. Stage 2 failures never clear Stage 1 `CRITICAL` findings.
-- **Adversarial & Concurrency Edge Cases:** Tested against unicode/zero-width obfuscation, prompt injection (`<untrusted_transcript_data>` escaping), `XAUTOCLAIM` crash recovery, and concurrent conflicting reviews (`409 REVIEW_CONFLICT` via optimistic `version` locking).
+- **Idempotency:** Unique constraints on `(agent_id, external_call_id)` and `idempotency_key` + SHA-256 `payload_hash` (`200` replay, `409` conflict); `processed_events` prevents duplicate logical processing on redelivery.
+- **Evidence & Outcome Integrity:** DB check constraints forbid `FAILED` or `PARTIAL`/`NONE` coverage from being marked `SAFE`. Findings require `segment.call_id == call_id`, valid `[char_start, char_end)`, and exact `quoted_text` match. Stage 2 failures never clear Stage 1 `CRITICAL` findings.
+- **Concurrency:** `OutboxDispatcher` uses `FOR UPDATE SKIP LOCKED`; review submissions use optimistic `version` locking (`409` on conflict). Prompt-injection escaping (`<untrusted_transcript_data>`) protects the optional `ExternalLLMContextualProvider` path; `HeuristicMockContextualProvider` is an offline rule-based baseline making no LLM calls.
 
-## 6. Empirical Benchmarks & Performance Metrics
-Measured via `backend/benchmarks/run_load_benchmark.py --live` on Windows 11 (12 cores, Python 3.12.10) against the live Docker Compose stack (**PostgreSQL 16 + Redis 7 + FastAPI + Worker**):
-- **Sustained Ingestion (30 calls):** `11.18 req/s`, `p50 = 20.77 ms`, `p95 = 74.96 ms`, `p99 = 298.90 ms`, `0.00%` errors.
-- **Burst Ingestion (100 calls, 10-way):** `72.33 req/s`, `p50 = 104.35 ms`, `p95 = 528.99 ms`, `p99 = 554.84 ms`, `0.00%` errors.
-- **Live Worker Drain (130 calls):** `0.604 s` post-burst drain (`65.44 calls/s` end-to-end).
-- **Tests:** `70/70` backend Pytest tests (PostgreSQL 16 + Redis 7), `3/3` frontend Vitest tests, clean `tsc --noEmit && vite build`.
+## 6. Empirical Benchmarks
+- **Held-Out Paraphrase Baseline (`tests/data/heldout_paraphrases.json`, `benchmarks/results/heldout_baseline.json`):** 66 natural paraphrases written without consulting regexes (30 deterministic, 24 contextual, 12 hard negatives). `DeterministicPolicyEngine + HeuristicMockContextualProvider` achieved **Precision `0.9286`, Recall `0.2407`, F1 `0.3824`** (`TP=13, FP=1, TN=11, FN=41`), demonstrating why external LLM integration is needed for unseen paraphrases. Self-authored regression sets (`test_policy_adversarial_and_dataset.py`, `test_contextual_dataset_eval.py`) are not accuracy benchmarks.
+- **In-Process Load (`benchmarks/results/in_process.json`, Win11, 12 cores, Python 3.12.10, SQLite WAL):** Open-loop `25 req/s` × `60s` (`1,500` calls) saturated SQLite's single-writer lock (`achieved=23.42 req/s`, `p50=5774.87 ms`, `72.8%` lock errors); closed-loop `c=1..10` achieved `13.67–18.41 req/s` (`0%` errors), `c=25..50` hit `6.0–16.5%` lock errors; worker drain `14.37 calls/s`.
+- **Live Compose Load (`benchmarks/results/compose_live.json`, Win11, 12 cores, PostgreSQL 16 + Redis 7):** Open-loop `25 req/s` × `60s` (`1,500` calls) achieved **`25.0 req/s`**, `p50=36.04 ms`, `p95=124.00 ms`, `p99=909.49 ms`, **`0.0%` errors**; closed-loop peaked at **`55.30 req/s`** (`c=10`, `0.0%` errors); post-load worker drain `0.339 s` across `2,500` calls.
 
 ## 7. Trade-Off Analysis & Scalability Limits
-- **Local vs. Production:** Measured throughput (`11.18 req/s` sustained, `72.33 req/s` burst) exceeds the `~1.16 calls/s` (`100,000 calls/day`) average on a single node, though a short 130-call burst does not prove 24-hour soak stability or live paid-LLM latency.
-- **10x Scale (1,000,000 calls/day ≈ 11.6 calls/s avg, ~150–250 calls/s burst):** Bottlenecks shift to single-primary PostgreSQL write IOPS, `/api/v1/statistics` full-table aggregations, and single Redis Stream shard throughput. Remediation: daily range-partitioning on `calls`/`safety_findings`, read replicas for analytics, sharded Redis Streams by `agent_id`, and horizontal worker replicas.
+At **10x scale (`1,000,000 calls/day` ≈ `11.6/s` avg, `150–250/s` peak)**, bottlenecks shift to single-primary PostgreSQL write IOPS, `/api/v1/statistics` full-table scans, and single Redis Stream shard throughput. **Remediation:** range-partition `calls`/`safety_findings` by day, route analytics to read replicas, shard Redis Streams by `agent_id`, and scale stateless API/worker replicas horizontally.
 
-## 8. AI Assistance Audit Log (Mandatory)
-Built with **Antigravity (Gemini)** and verified via 73 automated tests. In Phase 4, AI-generated negation guards in `HeuristicMockContextualProvider` suppressed true positives on *"Don't worry about the fine print"* and *"There is no fee"* and were fixed immediately. During live Docker verification, `alembic_version.version_num` (`VARCHAR(32)`) and unwired `worker/main.py` (`default_call_handler`) were caught and fixed.
+## 8. AI Assistance Audit Log
+Built with **Antigravity (Gemini)** (codebase and final-fix pass) and **Claude (Anthropic)** (external review against challenge rules and fix prompt). Verified via **74 tests** (`71` Pytest via `pytest --co -q`, `3` Vitest). In Phase 4, an AI-generated negation guard in `mock_provider.py` suppressed true positives on *"Don't worry about the fine print"* / *"There is no fee"* because `is_negated_in_clause` scanned inside matched phrases; fixed by scoping negation outside the span. In the final pass, generating `requirements.lock` on Windows omitted Linux-only `uvloop`, breaking `--require-hashes` in Docker; fixed by regenerating `requirements.lock` inside `python:3.12.10-slim`.

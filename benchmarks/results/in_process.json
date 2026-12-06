@@ -1,0 +1,97 @@
+{
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "cpu_count": 12,
+    "backend_mode": "in-process ASGI + SQLite WAL (aiosqlite) + InMemoryRedisStreams"
+  },
+  "scenarios": {
+    "open_loop_sustained": {
+      "target_rps": 25.0,
+      "target_duration_seconds": 60.0,
+      "requests": 1500,
+      "wall_seconds": 64.036,
+      "achieved_rps": 23.42,
+      "p50_ms": 5774.868,
+      "p95_ms": 6778.396,
+      "p99_ms": 10327.159,
+      "error_rate": 0.728,
+      "errors": 1092
+    },
+    "closed_loop_sweep": [
+      {
+        "concurrency": 1,
+        "requests": 200,
+        "wall_seconds": 14.626,
+        "throughput_rps": 13.67,
+        "p50_ms": 67.952,
+        "p95_ms": 97.74,
+        "p99_ms": 155.5,
+        "error_rate": 0.0,
+        "errors": 0
+      },
+      {
+        "concurrency": 5,
+        "requests": 200,
+        "wall_seconds": 10.862,
+        "throughput_rps": 18.41,
+        "p50_ms": 257.448,
+        "p95_ms": 424.39,
+        "p99_ms": 510.414,
+        "error_rate": 0.0,
+        "errors": 0
+      },
+      {
+        "concurrency": 10,
+        "requests": 200,
+        "wall_seconds": 10.885,
+        "throughput_rps": 18.37,
+        "p50_ms": 301.069,
+        "p95_ms": 1817.26,
+        "p99_ms": 3789.621,
+        "error_rate": 0.0,
+        "errors": 0
+      },
+      {
+        "concurrency": 25,
+        "requests": 200,
+        "wall_seconds": 11.195,
+        "throughput_rps": 17.87,
+        "p50_ms": 369.66,
+        "p95_ms": 5603.644,
+        "p99_ms": 5898.919,
+        "error_rate": 0.06,
+        "errors": 12
+      },
+      {
+        "concurrency": 50,
+        "requests": 200,
+        "wall_seconds": 11.436,
+        "throughput_rps": 17.49,
+        "p50_ms": 1452.748,
+        "p95_ms": 6211.516,
+        "p99_ms": 6395.248,
+        "error_rate": 0.165,
+        "errors": 33
+      }
+    ],
+    "worker_drain": {
+      "workers": 2,
+      "worker_max_concurrency": 8,
+      "ingested_calls": 1363,
+      "total_calls_in_db": 1708,
+      "total_evaluations_completed": 1690,
+      "drain_wall_seconds": 117.609,
+      "drain_calls_per_sec": 14.37
+    },
+    "statistics_query": {
+      "total_calls": 1708,
+      "latency_ms": 181.89
+    }
+  },
+  "resources": {
+    "cpu_time_seconds": 249.25,
+    "current_python_heap_mib": 4.16,
+    "peak_python_heap_mib": 34.58
+  }
+}
